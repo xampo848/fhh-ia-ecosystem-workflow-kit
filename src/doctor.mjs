@@ -9,7 +9,7 @@ import {
   selectedTemplateFiles, stackRulesPath, unusableJournalMessage
 } from './planner.mjs';
 import { applyJournalRelativePath, describeTargetLock } from './apply.mjs';
-import { blockMarkers, classifyPath, currentPathFor, defaultBlockName, extractManagedBlock, isProjectPath, loadKitManifest } from './kit-manifest.mjs';
+import { blockMarkers, classifyPath, currentPathFor, defaultBlockName, extractManagedBlock, isInSharedFolder, isProjectPath, loadKitManifest } from './kit-manifest.mjs';
 import { backupFileMarker, layoutMigrationId, projectIndexPath, projectIndexTableRows, shadowManifestName, skillsRoot, unquote, walkTree } from './migration.mjs';
 import { carriesKitLocationMarker, claudePluginEnableCommand, claudePluginListHint, claudePluginUpdateCommand, cliUpgradeCommand, code, kitCommand, compareVersionCores, copilotPluginListCommand, inspectInstalledPlugins, inspectPluginSettings, kitLocationBlockName, kitMarketplaceEntry, marketplaceEntryKey, pluginAdapterContent, pluginBranch, pluginDeclarationFragment, pluginEntryKey, pluginId, pluginInstallCommand, shellWord, rollbackCommand } from './plugin-mode.mjs';
 import { pluginRuntimes, pluginSettingsPaths, runtimeEntrypoints, supportedRuntimes } from './runtime-matrix.mjs';
@@ -201,10 +201,11 @@ const listPaths = (paths) => (paths.length <= listedPathsLimit
 // apply journal are no such path); in repo mode a settings file that turns the
 // plugin on loads the kit twice (an export, a copy of the kit, too). A
 // settings file doctor cannot read is skipped there: repo mode never needed
-// it (F4). Under the agents folders only a repo-mode agent, which carries the
-// generator marker, is such a copy; a project agent with a kit slug, or an
-// edited plugin agent kept by an update, is not (R11).
-const agentFolders = ['.claude/agents/', '.github/agents/'];
+// it (F4). In a shared runtime folder of the manifest, where the kit owns only
+// what it ships, a file whose shipped copy carries the generator marker is
+// such a copy only when it carries the marker too (a repo-mode agent); a
+// project agent with a kit slug, or an edited plugin agent kept by an update,
+// is not (R11).
 async function modeMixDiagnostics({ targetPath, manifest, state, pluginMode, files, shipped, overlay }) {
   if (!state) return [];
   if (!pluginMode) {
@@ -218,15 +219,22 @@ async function modeMixDiagnostics({ targetPath, manifest, state, pluginMode, fil
   // installed would ship (.codex/README.md without codex) is none of those. A
   // path of another runtime with the kit's exact content stays reported.
   const installedPaths = new Set((await selectedTemplateFiles({ runtimes: state.runtimes, overlay })).map((file) => file.relativePath));
+  // Each shipped file is read at most once per call.
+  const shippedContents = new Map();
+  const shippedContent = async (relativePath) => {
+    if (!shippedContents.has(relativePath)) shippedContents.set(relativePath, await fs.readFile(shipped.get(relativePath), 'utf8'));
+    return shippedContents.get(relativePath);
+  };
   const found = [];
   for (const relativePath of shipped.keys()) {
     if (planned.has(relativePath) || !['kit', 'derived'].includes(classifyPath(manifest, relativePath)?.class)) continue;
     if (!await pathExists(targetPath, relativePath)) continue;
     if (!Object.hasOwn(state.files, relativePath) && !installedPaths.has(relativePath)) {
       const content = await readOptional(resolveInsideTarget(targetPath, relativePath));
-      if (content === null || content !== await fs.readFile(shipped.get(relativePath), 'utf8')) continue;
+      if (content === null || content !== await shippedContent(relativePath)) continue;
     }
-    if (agentFolders.some((folder) => relativePath.startsWith(folder)) && !(await readOptional(resolveInsideTarget(targetPath, relativePath)))?.includes(generatedMarker)) continue;
+    if (isInSharedFolder(manifest, relativePath) && (await shippedContent(relativePath)).includes(generatedMarker)
+      && !(await readOptional(resolveInsideTarget(targetPath, relativePath)))?.includes(generatedMarker)) continue;
     found.push(relativePath);
   }
   if (found.length === 0) return [];
@@ -526,7 +534,8 @@ export async function runDoctor(options = {}) {
     () => modelProfileDiagnostics({ targetPath, present, catalog, modelProfiles, updatePlan, recordedRuntimes: storedState?.runtimes ?? [] }),
     () => workspaceDiagnostics({ targetPath }),
     ...(storedState ? [() => backupIgnoreDiagnostics({ targetPath })] : []),
-    () => projectContextDiagnostics({ targetPath, pluginMode }),
+    // A path the kit ships or the install recorded, which the plugin delivers.
+    () => projectContextDiagnostics({ targetPath, pluginMode, distributedPaths: new Set([...shipped.keys(), ...Object.keys(storedState?.files ?? {})]) }),
     // The Copilot quality-gate wrapper of a plugin install comes from the kit
     // quality gate this CLI ships, as the plan writes it.
     async () => projectInstructionDiagnostics({ targetPath, runtimes, kitQualityGate: pluginMode ? await packageKitQualityGate() : null }),

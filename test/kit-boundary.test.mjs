@@ -34,7 +34,7 @@ async function failuresFor(dir) {
   return result.failures.join('\n');
 }
 
-test('the kit source holds its boundary and an old-layout overlay is an empty overlay', async () => {
+test('the kit source holds its boundary (AC-7: it names every shared folder) and an old-layout overlay is an empty overlay', async () => {
   const result = await validateKitBoundary({ root });
   assert.deepEqual(result.failures, []);
   await assert.rejects(fs.access(path.join(root, '.agents/project/index.md')), 'the kit ships no project catalog');
@@ -44,6 +44,26 @@ test('the kit source holds its boundary and an old-layout overlay is an empty ov
   ]);
   for (const entry of manifest.project_layout) assert.ok(contract.includes(entry.replace(/\/$/, '')), `the contract names ${entry}`);
   for (const heading of runbookSections) assert.ok(contract.includes(`\`${heading}\``), `the contract names the runbook heading ${heading}`);
+});
+
+test('AC-7: a shared folder the shared-folders rule does not name fails the check, and both contract copies stay within 200 lines', async () => {
+  const unnamed = (folder) => `.agents/workflow-kit/manifest.json: ${folder} is shared, but .agents/kit-boundary.md does not name it; add it to the shared-folders rule.`;
+  const cases = [
+    { name: 'omitted', change: (content) => content.replace(', `.codex/agents/`', ''), folders: ['.codex/agents/'] },
+    { name: 'named only outside the rule', change: (content) => content.replace(', `.codex/agents/`', '') + '\nSee `.codex/agents/`.\n', folders: ['.codex/agents/'] },
+    { name: 'no rule at all', change: (content) => content.replace('- **Shared folders**', '- **Runtime folders**'), folders: ['.github/instructions/', '.github/agents/', '.claude/agents/', '.claude/skills/', '.codex/agents/'] }
+  ];
+  for (const { name, change, folders } of cases) {
+    const dir = await fixture();
+    await edit(dir, '.agents/kit-boundary.md', change);
+    const result = await validateKitBoundary({ root: dir });
+    assert.deepEqual(result.failures, folders.map(unnamed), name);
+  }
+  // The 200-line cap is part of the contract budget; no other validator enforces it.
+  for (const copy of ['.agents/kit-boundary.md', 'templates/repo-overlay-fhh-ia-ecosystem-full/.agents/kit-boundary.md']) {
+    const lines = (await fs.readFile(path.join(root, copy), 'utf8')).split('\n').length - 1;
+    assert.ok(lines <= 200, `${copy} has ${lines} lines`);
+  }
 });
 
 test('every installable file needs a manifest class and the template never ships the project overlay', async () => {

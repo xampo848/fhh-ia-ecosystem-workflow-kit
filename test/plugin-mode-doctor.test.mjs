@@ -366,6 +366,33 @@ test('R11: in plugin mode only an agent with the repo-mode generator marker is m
   }
 });
 
+// AC-5 pin: the per-folder result for .codex/agents/ now that the shared
+// folders come from the manifest. It passes before and after that change: an
+// own codex file in a plugin install is neither recorded nor the kit's content,
+// so it never reaches the marker rule; it stays to catch a change of that
+// result. Codex has no plugin, so a claude plugin install holds the file.
+test('AC-5 pin: in plugin mode an own .codex/agents file stays out of mode/repo-and-plugin and the kit copy stays in it', async () => {
+  const agent = '.codex/agents/turbo-backend.toml';
+  const cases = [
+    { name: 'own codex agent with a kit slug', content: async () => 'name = "turbo-backend"\ndescription = "Our own backend agent."\n', mixed: false },
+    { name: 'repo-mode codex agent', content: () => adapterTemplate(`codex/${agent}`), mixed: true }
+  ];
+  const { executor } = executorDouble(installed(packageJson.version));
+  for (const { name, content, mixed } of cases) {
+    const target = await install('claude');
+    await write(target, agent, await content());
+
+    const mix = findings(await doctor(target, executor), 'mode/repo-and-plugin');
+
+    if (mixed) {
+      assert.equal(mix.length, 1, name);
+      assert.ok(mix[0].message.includes(agent), `${name}: ${mix[0].message}`);
+    } else {
+      assert.deepEqual(mix, [], name);
+    }
+  }
+});
+
 // F5: the default executor, against a `claude` that ignores SIGTERM and keeps
 // a child holding its output open. The CLI runs as a separate process so a
 // hang shows up as a process that does not exit.

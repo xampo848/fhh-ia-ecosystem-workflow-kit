@@ -44,11 +44,16 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["path", "class"],
+        "anyOf": [
+          { "not": { "required": ["shared"] } },
+          { "properties": { "path": { "pattern": "/$" } } }
+        ],
         "properties": {
           "path": { "type": "string", "description": "Repository-relative path; a trailing / makes it a prefix." },
           "class": { "enum": ["kit", "derived", "adapter", "seed", "state"] },
           "block": { "type": "string", "description": "Marker name of an adapter's kit-owned block; defaults to workflow-kit:managed." },
-          "generated": { "type": "boolean", "description": "Written at install time, so no template file backs it." }
+          "generated": { "type": "boolean", "description": "Written at install time, so no template file backs it." },
+          "shared": { "const": true, "description": "Only on a folder entry (a path ending in /): the kit owns only the files it ships or recorded in install-state there; every other file in the folder is the project's." }
         }
       }
     },

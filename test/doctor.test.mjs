@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import packageJson from '../package.json' with { type: 'json' };
 import { applyInstallPlan } from '../src/apply.mjs';
 import { runCli } from '../src/cli.mjs';
 import { formatDoctorResult, runDoctor } from '../src/doctor.mjs';
@@ -526,4 +527,24 @@ test('doctor on a file as the target says it is not a folder, not a journal prob
   const io = createMemoryIo();
   assert.equal(await runCli(['doctor', '--target', file], io), 1);
   assert.match(io.output.stdout, /is not a folder\./);
+});
+
+// AC-6: in plugin mode a path under a shared runtime folder is the kit's only
+// when the kit distributes it; an own path there that is gone is reported.
+test('AC-6: in plugin mode project context naming a missing own path under a shared folder is project-context/missing-path, a distributed path is not', async () => {
+  const target = await makeTempRepo();
+  const io = createMemoryIo();
+  assert.equal(await runCli(['init', '--target', target, '--mode', 'plugin', '--runtime', 'claude', '--apply', '--yes'], io), 0, io.output.stderr);
+  const own = '.claude/agents/our-reviewer.md';
+  const distributed = '.claude/agents/turbo-backend.md';
+  await fs.rm(path.join(target, distributed), { force: true });
+  await write(target, '.agents/project/context.md', `# Project context\n\nReal project notes.\n\n- \`${own}\`\n- \`${distributed}\`\n`);
+  const plugin = () => Promise.resolve({ code: 0, stdout: JSON.stringify([{ id: 'fhh@fhh-ia-ecosystem', version: packageJson.version, scope: 'project', enabled: true }]) });
+
+  const result = await runDoctor({ targetPath: target, commandExecutor: plugin });
+
+  const missing = result.diagnostics.filter((item) => item.code === 'project-context/missing-path');
+  assert.equal(missing.length, 1, JSON.stringify(missing));
+  assert.ok(missing[0].message.includes(own), missing[0].message);
+  assert.equal(missing[0].message.includes(distributed), false, missing[0].message);
 });

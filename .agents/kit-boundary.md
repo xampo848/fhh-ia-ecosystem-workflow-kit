@@ -20,7 +20,15 @@ project does not carry that validator.
   - `seed`: the kit creates it when it is missing (also after someone deleted it); while it exists the project owns it and the kit never rewrites it. `.agents/project/stack.md` is the exception: it is never recreated (`stack-pack/missing`).
   - `state`: install state written by the `workflow-kit` CLI.
 - **Project paths** are everything under `.agents/project/`. A kit update never
-  edits them. A path that is neither kit nor project is reported, never touched.
+  edits them. Project files with no class: `.gitignore`, `.claude/settings.json`,
+  `.github/copilot/settings.json`. The kit adds `ignore_entries` lines and two
+  plugin keys, and removes only those keys (with a backup) when plugin mode ends.
+- **Shared folders** (manifest `shared`): `.claude/agents/`, `.claude/skills/`,
+  `.github/agents/`, `.github/instructions/`, `.codex/agents/`. The kit owns
+  only the files it ships or recorded in install state; any other file is the
+  project's, and no command writes, moves, deletes, or reports it. On a name
+  clash, `init` overwrites the file with a backup and `update` leaves it
+  `skip_modified`. `.agents/skills/` stays sealed (`boundary/unowned-path`).
 - Never edit a `kit` or `derived` file in a target repository to adapt the
   workflow: the next kit update will not deliver fixes to an edited file. Use
   one of the three extension levels below instead.

@@ -62,6 +62,7 @@ Common cases:
 - `boundary/*`: a kit file you edited, an own file inside a kit folder, or a
   shadow to review. See "Doctor reports `boundary/*` or `managed/*` findings"
   below. These are warnings, never an automatic overwrite.
+  An own file in a shared runtime folder (see `.agents/kit-boundary.md`) is not reported.
 
 Run `workflow-kit doctor` again after fixing a finding.
 

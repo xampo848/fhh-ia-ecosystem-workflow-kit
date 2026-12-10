@@ -2,7 +2,8 @@
 // Enforces the kit/project boundary (.agents/kit-boundary.md) in the kit source:
 // the manifest is a closed, classed list that covers every installable file;
 // adapters carry exactly one kit-owned block; path references follow
-// INV-PATH-01; and a project overlay, when present, is well formed.
+// INV-PATH-01; the contract names every shared folder; and a project overlay,
+// when present, is well formed.
 // Usage: node scripts/validate-kit-boundary.mjs
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -353,6 +354,24 @@ export async function validateProjectOverlay(root, manifest) {
   return failures;
 }
 
+// Every shared folder of the manifest is named in the contract's shared-folders
+// rule: the `**Shared folders**` bullet, up to the next top-level bullet or heading.
+// A contract without that bullet names none of them.
+function sharedFoldersRule(contract) {
+  const lines = contract.split('\n');
+  const start = lines.findIndex((line) => line.startsWith('- **Shared folders**'));
+  if (start === -1) return '';
+  const end = lines.findIndex((line, index) => index > start && /^(- |#)/.test(line));
+  return lines.slice(start, end === -1 ? undefined : end).join('\n');
+}
+
+export async function validateSharedFolders(root, manifest) {
+  const rule = sharedFoldersRule(await fs.readFile(path.join(root, '.agents/kit-boundary.md'), 'utf8'));
+  return manifest.paths
+    .filter((entry) => entry.shared === true && !rule.includes(`\`${entry.path}\``))
+    .map((entry) => `${manifestPath}: ${entry.path} is shared, but .agents/kit-boundary.md does not name it; add it to the shared-folders rule.`);
+}
+
 export async function validateKitBoundary({ root = packageRoot } = {}) {
   let manifest;
   try {
@@ -369,6 +388,7 @@ export async function validateKitBoundary({ root = packageRoot } = {}) {
     ...validateCoverage(manifest, files),
     ...await validateAdapters(root, manifest, files),
     ...await validatePathReferences(root, manifest),
+    ...await validateSharedFolders(root, manifest),
     ...await validateProjectOverlay(root, manifest)
   ];
   return { ok: failures.length === 0, failures, fileCount: files.size };
