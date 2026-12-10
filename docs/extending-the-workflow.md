@@ -60,6 +60,22 @@ learn it again in every session. It is a project skill of class `Runbook` at
   secrets only as variable or secret-store names: runbooks are committed to
   the repository.
 
+## Project delegates
+
+A project `Pattern` skill becomes a delegate the orchestrator can hand a slice
+to with a row in the `Delegates` table of `.agents/project/index.md`
+(`Delegate`, `Skill`, `Use when`, `Writes`, `Tier`; see `.agents/kit-boundary.md`).
+
+- **Generated adapters.** `workflow-kit update` (and `init`) writes one per
+  installed runtime and records it: `.claude/agents/<slug>.md`,
+  `.github/agents/<slug>.agent.md`, `.codex/agents/<slug>.toml` (plugin mode:
+  only the first two, in the repository). Never write or edit them by hand.
+- **Changes.** Run `workflow-kit update` after a change. A deleted row retires
+  its adapters with a backup (an edited one stays pending); an invalid row is
+  skipped (with an invalid slug, nothing is deleted), and the plan and `doctor` say why.
+- **Limits.** It never replaces a kit role (shadow the kit skill for that),
+  never runs a runbook, and edits files only with `Writes` set to `Yes`.
+
 ## AI-assisted extension
 
 Ask for guidance only:
@@ -79,6 +95,12 @@ Use add-project-pattern to create a project skill named "<skill-name>" for <surf
 The skill writes `.agents/project/skills/<skill-name>/SKILL.md` and its row in
 `.agents/project/index.md`, and never touches `.agents/skills/**`.
 
+Make a project skill a project delegate:
+
+```text
+Use add-project-pattern to make <skill-name> a project delegate for <slices>.
+```
+
 Save a procedure as a runbook:
 
 ```text
@@ -95,7 +117,8 @@ project skill "<skill-name>". Keep every kit gate and confirmation.
 ## Manual extension
 
 1. Create `.agents/project/index.md` with the tables from
-   `.agents/kit-boundary.md` (`Skills`, `Extensions`, `Shadows`; each optional).
+   `.agents/kit-boundary.md` (`Skills`, `Extensions`, `Shadows`, `Delegates`;
+   each optional).
 2. Add each project skill under `.agents/project/skills/<name>/SKILL.md`, with
    the folder name equal to the frontmatter `name`, and add its row to `Skills`.
    Do not reuse a kit skill name.

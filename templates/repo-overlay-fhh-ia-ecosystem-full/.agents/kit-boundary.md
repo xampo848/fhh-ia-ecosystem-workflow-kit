@@ -22,7 +22,8 @@ project does not carry that validator.
 - **Project paths** are everything under `.agents/project/`. A kit update never
   edits them. Project files with no class: `.gitignore`, `.claude/settings.json`,
   `.github/copilot/settings.json`. The kit adds `ignore_entries` lines and two
-  plugin keys, and removes only those keys (with a backup) when plugin mode ends.
+  plugin keys, and removes those keys (with a backup) only while they hold the
+  kit's values, when plugin mode ends or a runtime leaves a plugin install.
 - **Shared folders** (manifest `shared`): `.claude/agents/`, `.claude/skills/`,
   `.github/agents/`, `.github/instructions/`, `.codex/agents/`. The kit owns
   only the files it ships or recorded in install state; any other file is the
@@ -37,7 +38,7 @@ project does not carry that validator.
 
 | Path | Purpose |
 | --- | --- |
-| `.agents/project/index.md` | Project catalog: project skills, extensions, and shadows |
+| `.agents/project/index.md` | Project catalog: project skills, extensions, shadows, and delegates |
 | `.agents/project/routing.md` | Project routing rules (the router's extension point) |
 | `.agents/project/skills/<name>/SKILL.md` | Project skills of class `Pattern` |
 | `.agents/project/skills/runbooks/<name>/SKILL.md` | Project skills of class `Runbook` (see Runbooks below) |
@@ -95,9 +96,12 @@ lock.
 
 ## Project catalog format
 
-`.agents/project/index.md` has up to three tables; each is optional. The
+`.agents/project/index.md` has up to four tables; each is optional. The
 `Class` column of `Skills` is `Pattern` or `Runbook`, and the folder of a
-runbook equals its name:
+runbook equals its name. A `Delegates` row makes a `Pattern` skill a project
+delegate (its slug is never a kit delegate's, `Writes` is `Yes` or `No`, `Tier`
+is `Grande`, `Mediano`, or `Liviano`); `workflow-kit update` (and `init`)
+generates its adapters (`.agents/skills/00-router/workflow-router/reference/project-overlay.md`):
 
 ```markdown
 ## Skills
@@ -118,6 +122,12 @@ runbook equals its name:
 | Kit skill | Shadow directory |
 | --- | --- |
 | `<kit leaf skill>` | `.agents/project/shadows/<kit leaf skill>/` |
+
+## Delegates
+
+| Delegate | Skill | Use when | Writes | Tier |
+| --- | --- | --- | --- | --- |
+| `<slug>` | `<name>` | <the slices or tasks it takes> | No | Mediano |
 ```
 
 ## Runbooks

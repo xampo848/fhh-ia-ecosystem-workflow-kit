@@ -11,6 +11,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { thirdPartyPrefixes } from './validate-skill-size.mjs';
 import { isMainModule } from './is-main-module.mjs';
+import { readProjectCatalog } from '../src/project-catalog.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const manifestPath = '.agents/workflow-kit/manifest.json';
@@ -20,9 +21,6 @@ const classes = new Set(['kit', 'derived', 'adapter', 'seed', 'state']);
 const defaultBlock = 'workflow-kit:managed';
 const prefilterBlock = 'workflow-kit:level-prefilter';
 const projectRoot = '.agents/project/';
-const projectSkillsRoot = '.agents/project/skills/';
-const runbooksRoot = '.agents/project/skills/runbooks/';
-const projectSkillClasses = new Set(['Pattern', 'Runbook']);
 // Headings every runbook carries (.agents/kit-boundary.md, "Runbooks").
 export const runbookSections = ['## Trigger', '## Preconditions', '## Steps', '## Verification', '## Rollback'];
 const ignoredBasenames = new Set(['.DS_Store']);
@@ -291,6 +289,16 @@ async function kitSkillNames(root) {
   }
 }
 
+// The slugs of the kit's own delegates; none when the catalog cannot be read.
+async function kitDelegateSlugs(root) {
+  try {
+    const catalog = JSON.parse(await fs.readFile(path.join(root, '.agents/model-routing/delegate-agent-catalog.json'), 'utf8'));
+    return new Set(catalog.agents.map((agent) => agent.slug));
+  } catch {
+    return new Set();
+  }
+}
+
 async function validateRunbook(root, skillPath) {
   const failures = [];
   const content = await fs.readFile(path.join(root, skillPath), 'utf8');
@@ -311,16 +319,15 @@ export async function validateProjectOverlay(root, manifest) {
   if (!await exists(path.join(root, indexPath))) return failures;
   const index = await fs.readFile(path.join(root, indexPath), 'utf8');
   const kitNames = await kitSkillNames(root);
-  for (const [name, skillClass, , skillPath] of tableRows(index, 'Skills')) {
-    if (kitNames.has(name)) failures.push(`${indexPath}: project skill ${name} reuses a kit skill name; use extend or shadow instead.`);
-    if (!projectSkillClasses.has(skillClass)) failures.push(`${indexPath}: project skill ${name} has class ${skillClass}; use Pattern or Runbook.`);
-    const runbookPath = `${runbooksRoot}${name}/SKILL.md`;
-    if (skillClass === 'Runbook' && skillPath !== runbookPath) failures.push(`${indexPath}: runbook ${name} must live at ${runbookPath} (folder equals the skill name).`);
-    if (skillClass === 'Pattern' && skillPath?.startsWith(runbooksRoot)) failures.push(`${indexPath}: pattern ${name} must not live under ${runbooksRoot}; only runbooks do.`);
-    if (!skillPath?.startsWith(projectSkillsRoot)) failures.push(`${indexPath}: project skill ${name} must live under ${projectSkillsRoot}.`);
-    else if (!await exists(path.join(root, skillPath))) failures.push(`${indexPath}: project skill ${name} points to missing ${skillPath}.`);
-    else if (skillClass === 'Runbook') failures.push(...await validateRunbook(root, skillPath));
-  }
+  // The Skills and Delegates rows follow the one definition the planner and
+  // doctor use; only a runbook's body is checked here.
+  const catalog = await readProjectCatalog(index, {
+    kitSkillNames: new Set(kitNames.keys()),
+    kitDelegateSlugs: await kitDelegateSlugs(root),
+    fileExists: (relativePath) => exists(path.join(root, relativePath))
+  });
+  for (const problem of catalog.problems) failures.push(problem.row === null ? problem.reason : `${indexPath}: ${problem.reason}`);
+  for (const skill of catalog.skills) if (skill.class === 'Runbook') failures.push(...await validateRunbook(root, skill.path));
   for (const [skill, file] of tableRows(index, 'Extensions')) {
     if (manifest.extension_points?.[skill] !== file) failures.push(`${indexPath}: ${skill} declares no extension point at ${file}.`);
     else if (!await exists(path.join(root, file))) failures.push(`${indexPath}: extension of ${skill} points to missing ${file}.`);

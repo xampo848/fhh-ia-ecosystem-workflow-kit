@@ -88,7 +88,28 @@ removes or rewrites that line as a diff. Write it only after an explicit yes
 The implementation matcher reads only `Pattern` rows: a runbook is never an
 implementation pattern.
 
+## Project delegates
+
+A `Delegates` row of `.agents/project/index.md` makes a project `Pattern`
+skill a project delegate (`.agents/kit-boundary.md`). These rules are the kit's:
+
+1. **Source.** `workflow-kit update` (and `init`) generates its adapter, named
+   by the slug, for each installed runtime that has one, at the paths of
+   `.agents/skills/02-implement/implement-prd/reference/delegate-skill-matrix.md`;
+   never by hand. The update plan and `doctor` (`project/delegate-invalid`) name an invalid row.
+2. **Match.** When a row's `Use when` matches a slice or a bounded task, the
+   orchestrator may assign that work to the delegate.
+3. **Plan and lock.** The plan names it `project delegate <slug>`; the slice
+   lock carries the project skill path as the role skill.
+4. **Writes.** `No` is read-only; `Yes` edits only the files the slice lock
+   gives it.
+5. **Additive.** A project delegate never replaces a kit role and never runs a
+   runbook; to change a kit role, shadow its skill.
+6. **No adapter.** When the active runtime has no adapter for it, the
+   orchestrator runs the skill inline and says so.
+
 ## Trace
 
-Add `project: <skill or rule>` (for a runbook, `project: runbook <name>`) to
-the trace when a project catalog entry or routing rule changed the route. Do not mention the overlay when it did not.
+Add `project: <skill or rule>` (for a runbook, `project: runbook <name>`; for
+a project delegate, `project: delegate <slug>`) to the trace when a project
+catalog entry or routing rule changed the route. Do not mention the overlay when it did not.

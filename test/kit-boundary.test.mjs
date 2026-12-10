@@ -204,3 +204,38 @@ test('a runbook carries each of the five mandatory sections as an exact heading'
     assert.match(await failuresFor(dir), expected, `${name} as a level-3 heading`);
   }
 });
+
+test('AC-11: the source validator reads the Delegates rows through the project catalog and prefixes each row problem with the index path', async () => {
+  const dir = await fixture();
+  const indexPath = '.agents/project/index.md';
+  await write(dir, '.agents/project/skills/api-pagination/SKILL.md', '---\nname: api-pagination\n---\n');
+  const delegates = (rows) => ['## Delegates', '', '| Delegate | Skill | Use when | Writes | Tier |', '| --- | --- | --- | --- | --- |', ...rows, ''];
+  const validRow = '| `api-reviewer` | `api-pagination` | Reviews paginated endpoints | No | Mediano |';
+  await write(dir, indexPath, [...skillsTable([patternRow]), ...delegates([validRow])].join('\n'));
+  assert.equal(await failuresFor(dir), '', 'a valid Delegates row passes');
+
+  // capitana-alcance is a slug of the fixture's own delegate catalog.
+  await write(dir, indexPath, [...skillsTable([patternRow]), ...delegates([validRow, '| capitana-alcance | api-pagination | x | Maybe | Mediano |'])].join('\n'));
+  const failures = (await validateKitBoundary({ root: dir })).failures;
+  assert.deepEqual(failures, [
+    `${indexPath}: delegate capitana-alcance reuses the slug of a kit delegate; a project delegate adds to the kit roles and never replaces one (to change a kit role, shadow its skill).`,
+    `${indexPath}: delegate capitana-alcance has Writes Maybe; use Yes or No.`
+  ]);
+});
+
+test('a malformed Skills table is one table problem, and a runbook row that already fails does not list its body', async () => {
+  const dir = await fixture();
+  const indexPath = '.agents/project/index.md';
+  await write(dir, indexPath, ['## Skills', '', '| Skill | Class | Trigger | Physical path | Cost hint |', '| --- | --- | --- | --- | --- |', patternRow, ''].join('\n'));
+  assert.deepEqual((await validateKitBoundary({ root: dir })).failures, [
+    `${indexPath} has a header on line 3, the first table under ## Skills, that is not | Skill name | Class | Trigger | Physical path | Cost hint |, the project catalog format in .agents/kit-boundary.md. Fix that header.`
+  ]);
+
+  // The runbook file exists but sits in the folder of another name, and its body has no sections.
+  const runbookFile = '.agents/project/skills/runbooks/promote-build/SKILL.md';
+  await write(dir, runbookFile, '---\nname: promote-build\n---\n');
+  await write(dir, indexPath, skillsTable([`| release-build | Runbook | x | \`${runbookFile}\` | lean |`]).join('\n'));
+  assert.deepEqual((await validateKitBoundary({ root: dir })).failures, [
+    `${indexPath}: runbook release-build must live at .agents/project/skills/runbooks/release-build/SKILL.md (folder equals the skill name).`
+  ]);
+});

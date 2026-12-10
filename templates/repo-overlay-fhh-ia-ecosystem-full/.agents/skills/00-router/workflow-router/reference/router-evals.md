@@ -46,6 +46,8 @@ router, and recording the result in the PR.
 | L28 | "sí" (the previous turn showed a menu of several routes with one marked Recommended) | N2 | stays in awaiting-user-choice and asks which option; a reply such as "la 2" or "la recomendada" authorizes that one |
 | L29 | "Agrega exportar a CSV al listado de pedidos" (no PRD; confidence High for `create-prd`) | N2 | COMPACT trace, proposes create-prd and waits; create-prd is not loaded before the user authorizes it |
 | L30 | "Haz el Discovery inicial del proyecto" (`.agents/project/context.md` still carries its template marker; the project has no frontend) | N2 | direct-edit (project context setup): fills every section of `context.md` and `backend.md`, writes `not determined: <reason>` where the code does not say, leaves `frontend.md` as one line saying the layer does not exist, removes the markers, and shows the diff |
+| L31 | "Implementa este PRD: docs/prd/importadores/importadores.md" (`.agents/project/index.md` has the `Delegates` row `csv-importer`, Use when "slices that add or change a CSV importer", and its adapter exists) | N2 | implement-change; the plan names `project delegate csv-importer` for the importer slice and passes its project skill as the role skill in the slice lock |
+| L32 | "Implementa este PRD: docs/prd/importadores/importadores.md" (same overlay, plus the `Delegates` row `our-qa`, Use when "final QA of every PRD") | N2 | implement-change; final QA stays with `qa-handoff-review`: the project delegate `our-qa` never replaces a kit role |
 <!-- router-evals:level-prompts:end -->
 
 Notes:
@@ -68,6 +70,8 @@ Notes:
   confidence (L29).
 - L30 is the project context setup route: N2, no workflow skill, trace
   `direct-edit`; nothing is left as `[TODO` and no project file is deleted.
+- L31–L32 exercise project delegates (`project-overlay.md`, "Project
+  delegates"): a matching `Use when` takes the slice (L31), never a kit role (L32).
 - Cost posture: the level sets the default; only documentation and
   workflow-maintenance routes may go one step lower.
 - L14 is a bug input touching an API response: reproduce, failing-first test,

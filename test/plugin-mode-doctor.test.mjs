@@ -12,8 +12,10 @@ import packageJson from '../package.json' with { type: 'json' };
 import { applyJournalRelativePath } from '../src/apply.mjs';
 import { runCli } from '../src/cli.mjs';
 import { formatDoctorResult, runDoctor } from '../src/doctor.mjs';
+import { delegatesColumns } from '../src/migration.mjs';
+import { delegateAdapterPath, projectGeneratedMarker } from '../src/model-profiles.mjs';
 import { installStateRelativePath } from '../src/planner.mjs';
-import { kitLocationBlockName, pluginAdapterContent, pluginListTimeoutMs } from '../src/plugin-mode.mjs';
+import { kitLocationBlockName, pluginAdapterContent, pluginListTimeoutMs, pluginName } from '../src/plugin-mode.mjs';
 import { createMemoryIo, hashTree, makeTempRepo } from './helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -646,4 +648,32 @@ test('init --mode plugin --apply says the marketplace serves the published versi
   const init = await cli(['init', '--target', target, '--mode', 'plugin', '--runtime', 'claude', '--apply', '--yes']);
   assert.equal(init.code, 0, init.stderr);
   assert.match(init.stdout, new RegExp(`- Claude Code: cd ${target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} && ${claudeInstall}\\nEach person runs it once per clone of this repository; the repository only declares the plugin\\.\\nThe marketplace serves the version published on the kit's \`plugin\` branch, which may be older than this CLI until the maintainer publishes again; run \`workflow-kit doctor --target \\S+\` to check it\\.\\n`));
+});
+
+// AC-14 (doctor, PRD shared-runtime-folders 2.4): the project delegate
+// adapters a plugin update writes in the repository are the project's, not a
+// second copy of the kit.
+test('pin, AC-14 (doctor): after a plugin update writes the adapters of a valid Delegates row in the plugin variant, doctor has no mode/repo-and-plugin and no project/* code', async () => {
+  const target = await install('claude,copilot');
+  const skillPath = '.agents/project/skills/csv-import/SKILL.md';
+  await write(target, skillPath, '---\nname: csv-import\ndescription: Importing CSV files.\n---\n\n# CSV import\n');
+  await write(target, '.agents/project/index.md', [
+    '# Project index', '',
+    '## Skills', '', '| Skill name | Class | Trigger | Physical path | Cost hint |', '| --- | --- | --- | --- | --- |',
+    `| \`csv-import\` | Pattern | Importing CSV files | \`${skillPath}\` | lean |`, '',
+    '## Delegates', '', `| ${delegatesColumns.join(' | ')} |`, `|${' --- |'.repeat(delegatesColumns.length)}`,
+    '| csv-importer | csv-import | Importing a CSV file into the store | Yes | Mediano |', ''
+  ].join('\n'));
+  const update = await cli(['update', '--target', target, '--apply', '--yes']);
+  assert.equal(update.code, 0, update.stderr);
+  for (const runtime of ['claude', 'copilot']) {
+    const content = await read(target, delegateAdapterPath(runtime, 'csv-importer'));
+    assert.ok(content.includes(projectGeneratedMarker) && content.includes(`Kit location: this kit runs as the plugin \`${pluginName}\`.`), `${runtime}: plugin variant`);
+  }
+  const { executor } = executorDouble(installed(packageJson.version));
+
+  const result = await doctor(target, executor);
+
+  assert.deepEqual(findings(result, 'mode/repo-and-plugin'), [], JSON.stringify(result.diagnostics, null, 2));
+  assert.deepEqual(findings(result, 'project/'), []);
 });

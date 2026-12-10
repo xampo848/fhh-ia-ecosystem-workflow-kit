@@ -165,6 +165,23 @@ quirks, and pointers to architecture docs. Discovery reads it first.
 | `project-context/missing-path` | it names a path that no longer exists (in plugin mode, kit paths are skipped: the plugin delivers them) | fix it at the next closure; only the orchestrator edits this file |
 | `project-context/both-paths` | the file exists at both paths | merge the legacy file into `.agents/project/context.md` and delete `.agents/project-context.md` |
 
+## Doctor reports `project/*` warnings
+
+`workflow-kit update` (and `init`) generates one adapter per installed runtime
+for each valid row of the `Delegates` table of `.agents/project/index.md`
+([Extending the workflow](extending-the-workflow.md#project-delegates)).
+
+| Code | Meaning | Action |
+| --- | --- | --- |
+| `project/delegate-invalid` | a `Delegates` row breaks the format (the message names its line and the reasons), or the `Delegates` table cannot be read. `update` skips that row and writes or deletes none of its files; with an unreadable table, or a row whose slug is not valid (the file names come from it), it deletes no project delegate file until that is fixed, and the message says so | fix the row (or the table), then run `workflow-kit update` |
+| `project/generated-out-of-date` | the adapter of a valid row is missing, or it is recorded, unedited, and `update` would rewrite it because the row or the model profile changed | run `workflow-kit update` (a dry run) to see the change, then add `--apply --yes` |
+
+An adapter you edited by hand, or an own file at that path the install never
+recorded, does not get `project/generated-out-of-date`: it shows up as
+`boundary/pending-edited_kit_file` or `boundary/pending-unrecorded_kit_file`,
+with its decision. The message names the `Delegates` row the file is generated
+from, and `discard` takes the generated version (a backup keeps yours).
+
 ## Doctor reports `workspace/*` or `prd/section-10-oversized` warnings
 
 Temporary AI state (tracker, `events.log`, locks, handoffs, validation logs)
@@ -235,7 +252,7 @@ plan. Run the one you want as printed, from any folder.
 | `managed/apply-lock-stale` | warning | `.agents/workflow-kit/apply.lock` was left by a run that no longer runs, or its content cannot be read or is not valid (no usable process id or start time) | nothing to do: the next apply or rollback takes it over. After a run killed before it wrote its record, run `rollback --target <repo> --apply --yes` to clean what it left (see below) |
 | `managed/file-empty` | error | a kit file or adapter is empty, so the agent finds no rules in it | run the `update` command in the message: it takes the kit version back, with a backup |
 | `managed/path-unreadable` | error | `doctor` met a path it cannot read: a file where a folder of the path should be (for example `.agents/project` as a file), a folder where a file should be, or no permission | fix that path, then run `doctor` again |
-| `boundary/pending-edited_kit_file`, `boundary/pending-unrecorded_kit_file` | warning | a kit file differs from what the kit recorded (or was never recorded) | `workflow-kit update --edited <path>=<decision>` with `keep` or `discard` (or `shadow` when the message offers it) |
+| `boundary/pending-edited_kit_file`, `boundary/pending-unrecorded_kit_file` | warning | a kit file differs from what the kit recorded (or was never recorded); for an adapter generated from a `Delegates` row the message names that row, and `discard` takes the generated version | `workflow-kit update --edited <path>=<decision>` with `keep` or `discard` (or `shadow` when the message offers it) |
 | `boundary/pending-unmarked_adapter` | warning | an adapter has no `workflow-kit:managed` block and was edited | `--edited <path>=<decision>` with `keep` or `discard`, or `split` when offered |
 | `boundary/pending-retired_edited` | warning | the kit no longer ships this file and you edited it | delete it, or keep it as project content outside the kit folders |
 | `boundary/pending-symlink`, `-project_skill_exists`, `-kit_skill_name`, `-invalid_skill_name`, `-mixed_with_kit_files`, `-binary_file` | warning | an own skill could not move to the overlay during the migration | follow the step in the message, move the folder by hand to `.agents/project/skills/<name>/` and add its row to `.agents/project/index.md` |
