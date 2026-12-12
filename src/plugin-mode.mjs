@@ -31,9 +31,12 @@ export const pluginId = `${pluginName}@${marketplaceName}`;
 export const marketplaceRepository = packageJson.workflowKit.repository;
 export const installModes = Object.freeze(['repo', 'plugin']);
 export const kitLocationBlockName = 'workflow-kit:kit-location';
+// The root skill of the plugin: a kit skill name, so no project skill takes it
+// (PRD shared-runtime-folders, decision 21).
+export const kitRootSkillName = 'kit-root';
 // Claude Code prefixes plugin skills with the plugin name; Copilot CLI lists
 // them without a prefix (P3-S2 smoke), so the adapter names both.
-const kitRootSkill = `the skill \`kit-root\` of the plugin \`${pluginName}\` (\`${pluginName}:kit-root\` in Claude Code, \`kit-root\` in Copilot)`;
+export const kitRootSkill = `the skill \`${kitRootSkillName}\` of the plugin \`${pluginName}\` (\`${pluginName}:${kitRootSkillName}\` in Claude Code, \`${kitRootSkillName}\` in Copilot)`;
 
 const installCommands = {
   claude: `claude plugin install ${pluginId} --scope project`,

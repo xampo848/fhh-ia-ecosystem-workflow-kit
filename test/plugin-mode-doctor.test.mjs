@@ -677,3 +677,27 @@ test('pin, AC-14 (doctor): after a plugin update writes the adapters of a valid 
   assert.deepEqual(findings(result, 'mode/repo-and-plugin'), [], JSON.stringify(result.diagnostics, null, 2));
   assert.deepEqual(findings(result, 'project/'), []);
 });
+
+// PRD shared-runtime-folders 2.5 (AC-17, decision 20): the wrapper a plugin
+// update writes for a valid Skills row is the project's, not a second copy of
+// the kit; mode/repo-and-plugin only walks the files the kit ships.
+test('pin, AC-17 (doctor): in a plugin install with claude, the wrapper of a valid Skills row is no mode/repo-and-plugin and no project/generated-out-of-date', async () => {
+  const target = await install('claude');
+  const skillPath = '.agents/project/skills/csv-import/SKILL.md';
+  await write(target, skillPath, '---\nname: csv-import\ndescription: Importing CSV files.\n---\n\n# CSV import\n');
+  await write(target, '.agents/project/index.md', [
+    '# Project index', '',
+    '## Skills', '', '| Skill name | Class | Trigger | Physical path | Cost hint |', '| --- | --- | --- | --- | --- |',
+    `| \`csv-import\` | Pattern | Importing CSV files | \`${skillPath}\` | lean |`, ''
+  ].join('\n'));
+  const update = await cli(['update', '--target', target, '--apply', '--yes']);
+  assert.equal(update.code, 0, update.stderr);
+  const wrapper = await read(target, '.claude/skills/csv-import/SKILL.md');
+  assert.ok(wrapper.includes(projectGeneratedMarker) && wrapper.includes(`${pluginName}:kit-root`), 'the plugin variant of the wrapper');
+  const { executor } = executorDouble(installed(packageJson.version));
+
+  const result = await doctor(target, executor);
+
+  assert.deepEqual(findings(result, 'mode/repo-and-plugin'), [], JSON.stringify(result.diagnostics, null, 2));
+  assert.deepEqual(findings(result, 'project/generated-out-of-date'), []);
+});

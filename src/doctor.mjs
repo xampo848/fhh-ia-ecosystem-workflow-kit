@@ -5,7 +5,7 @@ import path from 'node:path';
 import packageJson from '../package.json' with { type: 'json' };
 import {
   buildUpdatePlan, incompleteApplyMessage, installStateRelativePath, lastApplyProblem, legacyInstallStateSchemaVersion,
-  normalizeOverlay, packageKitQualityGate, parseRuntimeList, pluginModeTemplateFiles, projectDelegateFiles, readManagedInstallState, recordedChecksumOf,
+  normalizeOverlay, packageKitQualityGate, parseRuntimeList, pluginModeTemplateFiles, projectDelegateFiles, projectSkillWrapperFiles, readManagedInstallState, recordedChecksumOf,
   selectedTemplateFiles, stackRulesPath, unusableJournalMessage
 } from './planner.mjs';
 import { applyJournalRelativePath, describeTargetLock } from './apply.mjs';
@@ -18,7 +18,7 @@ import { validateAdapterContracts } from './workflow-contract/adapters.mjs';
 import { delegateAdapterOf, generatedMarker, loadDelegateCatalog, modelSettingLine, renderDelegateAdapterForPath, resolveModelProfiles } from './model-profiles.mjs';
 import { backupIgnoreDiagnostics, projectContextDiagnostics, workspaceDiagnostics } from './workspace-diagnostics.mjs';
 import { projectInstructionDiagnostics } from './project-instructions.mjs';
-import { loadKitSkillNames, loadProjectCatalog } from './project-catalog.mjs';
+import { loadKitSkillNames, loadProjectCatalog, projectSkillWrapperOf } from './project-catalog.mjs';
 import { findSymlinkInPath, resolveInsideTarget, temporaryFileMarker } from './fs-safety.mjs';
 
 function checksum(content) {
@@ -127,15 +127,17 @@ async function lockDiagnostics({ targetPath }) {
 
 // What each pending reason of the update plan asks the user to do. Own
 // skills the layout migration cannot move are moved by hand.
-// `projectDelegate` is the slug of the Delegates row a pending file was
-// generated from, or null for a kit file.
-function pendingMessage(manifest, item, targetPath, projectDelegate = null) {
+// `generatedFrom` names the project index row a pending file was generated
+// from ("the Delegates row <slug>", "the Skills row <name>"), or is null for
+// a kit file. A retired file the plan marks as generated from the project
+// index (item.projectGenerated) has no row left to name.
+function pendingMessage(manifest, item, targetPath, generatedFrom = null) {
   // One runnable command per decision (a dry run: the user adds --apply --yes
   // after reading it); a placeholder like <decision> would be a shell redirection.
   const decisions = item.decisions ?? ['keep', 'discard'];
   const meaning = {
     keep: 'leaves it as it is; the next update lists it again',
-    discard: projectDelegate ? 'takes the generated version; a backup keeps yours' : 'takes the kit version; a backup keeps yours',
+    discard: generatedFrom ? 'takes the generated version; a backup keeps yours' : 'takes the kit version; a backup keeps yours',
     shadow: 'moves your edit to a project shadow',
     split: 'keeps your own lines next to a new block'
   };
@@ -144,9 +146,16 @@ function pendingMessage(manifest, item, targetPath, projectDelegate = null) {
   const decide = `Decide with ${options.length > 1 ? `${options.slice(0, -1).join(', ')} or ${options.at(-1)}` : options[0]}, then add --apply --yes.${linkNote}`;
   const skillHome = `${manifest.project_root}skills/<name>/`;
   const moveByHand = (problem, step) => `${problem}, so the migration does not move it: ${step}move the folder by hand to ${skillHome} and add its row to ${projectIndexPath}.`;
-  const generatedFrom = `the Delegates row ${projectDelegate} of ${projectIndexPath}`;
-  if (projectDelegate && item.reason === 'edited_kit_file') return `File generated from ${generatedFrom}, edited in this repository: update leaves it as it is, so it gets no changes from that row. ${decide}`;
-  if (projectDelegate && item.reason === 'unrecorded_kit_file') return `Own file on the path generated from ${generatedFrom}; install-state does not record it, so update leaves it as it is. ${decide}`;
+  const source = `${generatedFrom} of ${projectIndexPath}`;
+  if (generatedFrom && item.reason === 'edited_kit_file') return `File generated from ${source}, edited in this repository: update leaves it as it is, so it gets no changes from that row. ${decide}`;
+  if (generatedFrom && item.reason === 'unrecorded_kit_file') return `Own file on the path generated from ${source}; install-state does not record it, so update leaves it as it is. ${decide}`;
+  // What the plan does with it (planRetiredFiles, buildNextInstallState):
+  // kept and recorded as retired while it differs from its record; a plain
+  // update rejects --edited for it; once it is gone, the next applied update
+  // drops the record; a row or runtime that comes back makes it edited_kit_file.
+  if (item.projectGenerated && item.reason === 'retired_edited') {
+    return `File generated from ${projectIndexPath} that update no longer generates (its row is gone, or, in plugin mode, its runtime is not installed), edited in this repository: each update leaves it as it is, still recorded as retired in install-state, and doctor reports it until it is gone. update takes no --edited decision for it, except a switch to plugin mode, where discard deletes it with a backup. To settle it, copy any text you want to keep to a file of your own, delete this one, then run ${code(kitCommand(targetPath, 'update'))} (a dry run) and add --apply --yes, which drops its record. If its row (or runtime) comes back, it is a pending edited file again.`;
+  }
   switch (item.reason) {
     case 'edited_kit_file': return `Kit file edited in this repository: update leaves it as it is, so it gets no kit fixes. ${decide}`;
     case 'unrecorded_kit_file': return `Kit file that differs from this kit version and that install-state does not record. ${decide}`;
@@ -166,16 +175,20 @@ function pendingMessage(manifest, item, targetPath, projectDelegate = null) {
 const pendingReasons = new Set(['edited_kit_file', 'unrecorded_kit_file', 'unmarked_adapter', 'retired_edited']);
 
 // The plan writes a delegate adapter path only for a kit delegate or for a
-// Delegates row, so a pending adapter whose slug is no kit delegate was
-// generated from that row: its slug, or null.
-function projectDelegateOf(relativePath, kitDelegateSlugs) {
+// Delegates row, and a wrapper path only for a kit skill or for a Skills row,
+// so a pending adapter whose slug is no kit delegate, or a pending wrapper
+// whose name is no kit skill, was generated from that row: the row, or null.
+function generatedSourceOf(relativePath, kitDelegateSlugs, kitSkillNames) {
   const adapter = delegateAdapterOf(relativePath);
-  return adapter && !kitDelegateSlugs.has(adapter.slug) ? adapter.slug : null;
+  if (adapter) return kitDelegateSlugs.has(adapter.slug) ? null : `the Delegates row ${adapter.slug}`;
+  const name = projectSkillWrapperOf(relativePath);
+  return name !== null && !kitSkillNames.has(name) ? `the Skills row ${name}` : null;
 }
 
 // One source of truth: the update plan in dry run. A plan that cannot be
-// built is a finding, never a crash.
-async function pendingDiagnostics({ targetPath, manifest, updatePlan }) {
+// built is a finding, never a crash. `kitSkillNames` loads the kit skill
+// names once per doctor run.
+async function pendingDiagnostics({ targetPath, manifest, updatePlan, kitSkillNames }) {
   if (!updatePlan) return [];
   const { plan, planError } = await updatePlan;
   if (planError) {
@@ -185,13 +198,14 @@ async function pendingDiagnostics({ targetPath, manifest, updatePlan }) {
   const pending = new Map();
   const add = (item) => pending.set(`${item.relativePath}\0${item.reason}`, pending.get(`${item.relativePath}\0${item.reason}`) ?? item);
   for (const item of plan.operations) {
-    if (item.operation === 'skip_modified' && pendingReasons.has(item.reason)) add({ relativePath: item.relativePath, reason: item.reason, decisions: item.decisions, symlink: item.symlink });
+    if (item.operation === 'skip_modified' && pendingReasons.has(item.reason)) add({ relativePath: item.relativePath, reason: item.reason, decisions: item.decisions, symlink: item.symlink, projectGenerated: item.projectGenerated });
   }
   for (const item of migration?.pending ?? []) add(item);
   const kitDelegateSlugs = [...pending.values()].some((item) => delegateAdapterOf(item.relativePath))
     ? new Set((await loadDelegateCatalog()).agents.map((agent) => agent.slug))
     : new Set();
-  const diagnostics = [...pending.values()].map((item) => warning(`boundary/pending-${item.reason}`, item.relativePath, pendingMessage(manifest, item, targetPath, projectDelegateOf(item.relativePath, kitDelegateSlugs))));
+  const skillNames = [...pending.values()].some((item) => projectSkillWrapperOf(item.relativePath) !== null) ? await kitSkillNames() : new Set();
+  const diagnostics = [...pending.values()].map((item) => warning(`boundary/pending-${item.reason}`, item.relativePath, pendingMessage(manifest, item, targetPath, generatedSourceOf(item.relativePath, kitDelegateSlugs, skillNames))));
   for (const row of migration?.unwrittenRows ?? []) {
     diagnostics.push(warning('boundary/pending-catalog_row_not_moved', row.rowPath, `The catalog row ${row.name} names a path in the kit tree that is no own skill, so the migration does not write it to ${projectIndexPath}. If the skill lives at a project path, add the row to ${projectIndexPath} by hand.`));
   }
@@ -205,14 +219,17 @@ async function pendingDiagnostics({ targetPath, manifest, updatePlan }) {
 // records it, it is unedited and update would rewrite it (the row or the
 // profile changed). An edited adapter, or an own file on that path, is the
 // update plan's pending file (pendingDiagnostics): one finding, with its
-// decision. The expected paths and contents come from the planner.
-async function projectCatalogDiagnostics({ targetPath, manifest, state, runtimes }) {
+// decision. The expected paths and contents come from the planner. The
+// Claude Code wrappers of the valid Skills rows (PRD 2.5, decisions 19 to 21)
+// follow the same rule, from the same reading of the index; with claude not
+// installed, or for a row that gets no wrapper, the planner gives no file.
+async function projectCatalogDiagnostics({ targetPath, manifest, state, runtimes, kitSkillNames }) {
   if (!state) return [];
   const pluginMode = state.mode === 'plugin';
   const catalog = await loadDelegateCatalog();
   const modelProfiles = resolveModelProfiles({ catalog, runtimes, stored: state.modelProfiles });
   const kitDelegateSlugs = new Set(catalog.agents.map((agent) => agent.slug));
-  const { catalog: projectCatalog, unreadable } = await loadProjectCatalog({ targetPath, kitDelegateSlugs, kitSkillNames: await loadKitSkillNames() });
+  const { catalog: projectCatalog, unreadable } = await loadProjectCatalog({ targetPath, kitDelegateSlugs, kitSkillNames: await kitSkillNames() });
   // guarded reports it as managed/path-unreadable.
   if (unreadable) throw Object.assign(new Error(`Cannot read ${projectIndexPath}`), { code: unreadable, path: path.join(targetPath, projectIndexPath) });
   if (!projectCatalog) return [];
@@ -230,15 +247,22 @@ async function projectCatalogDiagnostics({ targetPath, manifest, state, runtimes
       : `. Its slug cannot name its files, so no project delegate file is deleted until it is fixed. Fix it, then run ${update}.`;
     diagnostics.push(warning('project/delegate-invalid', projectIndexPath, `Delegates row on line ${row}: ${rowProblems.map((problem) => problem.reason).join(' ')} workflow-kit update skips this row and writes or deletes none of its files${fix}`));
   }
+  // Missing, or recorded, unedited and not what update writes: an edited file
+  // or an own file on the path is the plan's pending file (decision 19).
+  const outOfDate = async (file, generatedFrom) => {
+    const content = await readOptional(resolveInsideTarget(targetPath, file.relativePath));
+    const entry = state.files?.[file.relativePath];
+    const stale = content !== null && content !== file.content && Boolean(entry?.sha256)
+      && recordedChecksumOf(manifest, file.relativePath, entry.class, content) === entry.sha256;
+    if (content !== null && !stale) return;
+    diagnostics.push(warning('project/generated-out-of-date', file.relativePath, `Generated from ${generatedFrom} of ${projectIndexPath}, but it is ${content === null ? 'missing' : 'out of date'}. Run ${update} (a dry run) to see the change, then add --apply --yes.`));
+  };
   for (const row of projectCatalog.delegates) {
-    for (const file of projectDelegateFiles({ catalogRows: [row], runtimes, catalog, modelProfiles, pluginMode })) {
-      const content = await readOptional(resolveInsideTarget(targetPath, file.relativePath));
-      const entry = state.files?.[file.relativePath];
-      const stale = content !== null && content !== file.content && Boolean(entry?.sha256)
-        && recordedChecksumOf(manifest, file.relativePath, entry.class, content) === entry.sha256;
-      if (content !== null && !stale) continue;
-      diagnostics.push(warning('project/generated-out-of-date', file.relativePath, `Generated from the Delegates row ${row.slug} of ${projectIndexPath}, but it is ${content === null ? 'missing' : 'out of date'}. Run ${update} (a dry run) to see the change, then add --apply --yes.`));
-    }
+    for (const file of projectDelegateFiles({ catalogRows: [row], runtimes, catalog, modelProfiles, pluginMode })) await outOfDate(file, `the Delegates row ${row.slug}`);
+  }
+  // Every valid row at once: a duplicated name gets no wrapper.
+  for (const file of projectSkillWrapperFiles({ catalogRows: projectCatalog.skills, runtimes, pluginMode })) {
+    await outOfDate(file, `the Skills row ${projectSkillWrapperOf(file.relativePath)}`);
   }
   return diagnostics;
 }
@@ -589,6 +613,9 @@ export async function runDoctor(options = {}) {
       return [];
     }
   };
+  // The kit skill names, loaded at most once for the checks that need them.
+  let kitSkillNamesLoad = null;
+  const kitSkillNames = () => (kitSkillNamesLoad ??= loadKitSkillNames());
   const checks = await Promise.all([
     pluginMode
       ? () => validateAdapterContracts({ root: targetPath, runtimes, adviceTarget: targetPath })
@@ -605,14 +632,14 @@ export async function runDoctor(options = {}) {
     () => adapterBlockDiagnostics({ targetPath, manifest, state: storedState, files, pluginMode }),
     ...(pluginMode ? [() => kitLocationDiagnostics({ targetPath, manifest, files })] : []),
     () => lockDiagnostics({ targetPath }),
-    () => pendingDiagnostics({ targetPath, manifest, updatePlan }),
+    () => pendingDiagnostics({ targetPath, manifest, updatePlan, kitSkillNames }),
     () => emptyFileDiagnostics({ targetPath, manifest, files, present, updatePlan }),
     () => shadowDiagnostics({ targetPath, manifest, shipped, pluginMode }),
     () => unownedPathDiagnostics({ targetPath, manifest, state: storedState, shipped }),
     () => symlinkDiagnostics(targetPath, files),
     () => modeMixDiagnostics({ targetPath, manifest, state: storedState, pluginMode, files, shipped, overlay }),
     () => untrackedAdapterDiagnostics({ targetPath, manifest, state: storedState, pluginMode }),
-    () => projectCatalogDiagnostics({ targetPath, manifest, state: storedState, runtimes }),
+    () => projectCatalogDiagnostics({ targetPath, manifest, state: storedState, runtimes, kitSkillNames }),
     ...(pluginMode ? [() => declarationDiagnostics({ targetPath, runtimes, recordedRuntimes: storedState?.runtimes ?? [] })] : []),
     // Never in repo mode: the only command doctor runs, and only to read.
     ...(pluginMode && runtimes.includes('claude')

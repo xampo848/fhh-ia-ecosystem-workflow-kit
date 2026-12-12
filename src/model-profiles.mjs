@@ -101,11 +101,16 @@ export function effectiveTier(catalog, profile, declaredTier) {
   return tier;
 }
 
+// A text cell of a project index row as one line: \| unescaped, every run of spaces and control characters one space, trimmed, " as '.
+export function projectRowText(text) {
+  return text.replaceAll('\\|', '|').replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim().replaceAll('"', "'");
+}
+
 // The agent object of a valid Delegates row of .agents/project/index.md. A
 // project delegate has no alias: its name is the slug in every runtime.
 // Every control character collapses to one space with the spaces around it.
 export function projectDelegateAgent(row, skillPath) {
-  const description = row.useWhen.replaceAll('\\|', '|').replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim().replaceAll('"', "'");
+  const description = projectRowText(row.useWhen);
   return { slug: row.slug, alias: row.slug, description, writable: row.writes === 'Yes', shared_skill_path: skillPath, tier: row.tier, marker: projectGeneratedMarker, project: true };
 }
 
@@ -113,7 +118,7 @@ export function projectDelegateAgent(row, skillPath) {
 // valid in a YAML double-quoted scalar and in a TOML basic string (one-line or
 // """): a backslash, a double quote, and a control character never end or
 // break it.
-function escapeQuoted(text) {
+export function escapeQuoted(text) {
   return text.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
     .replace(/[\x00-\x1f\x7f]/g, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }

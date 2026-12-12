@@ -14,9 +14,14 @@ kit catalog alone. The ownership contract is `.agents/kit-boundary.md`.
 
 Project skills (`Skills` table) are routable like kit skills: match their
 `Trigger`, load their `Physical path` just in time, and name them in the trace
-(`project skill <name>`). Codex, Copilot, and Cursor do not discover
-`.agents/project/skills/**` natively, so the router is the only way to reach
-them.
+(`project skill <name>`). The router reaches them this way in every runtime,
+since none scans `.agents/project/skills/**`. With the `claude` runtime,
+`workflow-kit update` also generates a wrapper for each row whose name can
+name a skill folder: the explicit entry `/<name>`, which GitHub Copilot CLI
+and VS Code sessions on the Claude agent harness read too, per their
+documentation (`.agents/kit-boundary.md`). It loads the same `Physical path`
+and, for a runbook, applies the `## Runbooks` rules below before the first
+step. Never write or edit one by hand.
 
 ## Conflicts
 
@@ -61,7 +66,8 @@ removes or rewrites that line as a diff. Write it only after an explicit yes
 
 1. **Match.** After the hard triggers, an operational request whose wording
    matches a runbook `Trigger` loads that runbook, and the trace says
-   `project: runbook <name>`. When two or more runbooks match, ask which one;
+   `project: runbook <name>`. An explicit `/<name>` invocation of its
+   wrapper is a match too. When two or more runbooks match, ask which one;
    never pick. With no match, the request follows the kit row "Irreversible
    operational action" in `../SKILL.md`.
 2. **Preconditions.** Check every precondition before the first step. When one

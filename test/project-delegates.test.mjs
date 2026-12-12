@@ -621,7 +621,7 @@ test('pin, AC-16: doctor on an install whose generated adapters are up to date h
   assert.deepEqual(projectFindings(result), []);
 });
 
-test('pin: doctor without an install-state, or on an install whose index has no Delegates table, has no project/* code', async () => {
+test('pin: doctor without an install-state, or on an up-to-date install whose index has no Delegates table, has no project/* code', async () => {
   const bare = await makeTempRepo();
   await writeCatalog(bare, { delegates: [delegateRow(slug), delegateRow('maybe-writer', { writes: 'Maybe' })] });
   assert.deepEqual(projectFindings(await runDoctor({ targetPath: bare, runtime: runtimes })), [], 'no install-state');
@@ -629,5 +629,23 @@ test('pin: doctor without an install-state, or on an install whose index has no 
   const target = await makeTempRepo();
   await step(target, ['init', '--runtime', runtimes], { seeds: true });
   await writeCatalog(target);
+  await step(target, ['update']);
   assert.deepEqual(projectFindings(await runDoctor({ targetPath: target })), [], 'no Delegates table');
+});
+
+test('AC-12 (doctor), AC-13: an edited project delegate adapter whose row is gone is boundary/pending-retired_edited, named as generated from the project index, with what update and doctor do with it, and never as a file the kit no longer ships', async () => {
+  const target = await installWithDelegate();
+  const claudePath = delegateAdapterPath('claude', slug);
+  await write(target, claudePath, `${await read(target, claudePath)}\nOur own note.\n`);
+  await write(target, projectIndexPath, indexText({ delegates: [] }));
+  await step(target, ['update']);
+  const before = await projectTree(target);
+
+  const result = await runDoctor({ targetPath: target });
+
+  assert.deepEqual(await projectTree(target), before, `AC-13: doctor left ${projectRoot} byte for byte the same`);
+  const retired = findingsOf(result, 'boundary/pending-retired_edited').filter((item) => item.path === claudePath);
+  assert.equal(retired.length, 1, JSON.stringify(result.diagnostics, null, 2));
+  assert.equal(retired[0].message, `File generated from ${projectIndexPath} that update no longer generates (its row is gone, or, in plugin mode, its runtime is not installed), edited in this repository: each update leaves it as it is, still recorded as retired in install-state, and doctor reports it until it is gone. update takes no --edited decision for it, except a switch to plugin mode, where discard deletes it with a backup. To settle it, copy any text you want to keep to a file of your own, delete this one, then run ${updateCommand(target)} (a dry run) and add --apply --yes, which drops its record. If its row (or runtime) comes back, it is a pending edited file again.`);
+  assert.ok(!retired[0].message.includes('no longer ships'), retired[0].message);
 });

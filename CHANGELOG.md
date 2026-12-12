@@ -7,6 +7,81 @@ no longer ships and move project content to `.agents/project/`, always with a
 backup and `workflow-kit rollback`. Migration details are in
 `docs/migration.md`.
 
+## 0.26.0-project-delegates
+
+A project can give the orchestrator its own delegates and reach its own skills
+with `/<name>` in Claude Code, and the contract says which runtime folders the
+kit shares with the project. In your projects, `workflow-kit update` changes
+`kit_version`, updates the kit text listed below and, when
+`.agents/project/index.md` has the rows, writes the files generated from them.
+The kit block of the adapters (`CLAUDE.md`, `AGENTS.md` and the others) does
+not change in this version.
+
+- Shared folders. The kit manifest marks `.claude/agents/`, `.claude/skills/`,
+  `.github/agents/`, `.github/instructions/` and `.codex/agents/` as shared:
+  the kit owns there only the files it ships or recorded in install state, and
+  any other file is the project's; no command writes, moves, deletes or
+  reports it. On a name clash with a kit file, `init` overwrites the file with
+  a backup and `update` leaves it pending (`skip_modified`), as before.
+  `.agents/skills/` stays sealed. `.agents/kit-boundary.md` names those
+  folders and says that `.gitignore`, `.claude/settings.json` and
+  `.github/copilot/settings.json` are project files where the kit only adds
+  its `ignore_entries` lines and the two plugin keys. `doctor` takes those
+  folders from the manifest; in plugin mode, a path that
+  `.agents/project/context.md` names under one of them and that does not
+  exist is now reported as `project-context/missing-path`.
+- Project delegates. A row in the `Delegates` table of
+  `.agents/project/index.md` (`Delegate`, `Skill`, `Use when`, `Writes`,
+  `Tier`) turns a project `Pattern` skill into a delegate the orchestrator can
+  hand a slice to. `init` and `update` write one adapter per installed runtime,
+  named by the slug (`.claude/agents/<slug>.md`,
+  `.github/agents/<slug>.agent.md`, `.codex/agents/<slug>.toml`; in plugin
+  mode only the first two, in the repository), and record it. When the model
+  profile does not allow the row's tier, the adapter uses the lowest allowed
+  tier above it. A project delegate never replaces a kit role. A removed row
+  retires its adapters with a backup; an edited adapter stays pending. An
+  invalid row writes and deletes nothing, the plan says why, and the command
+  does not fail.
+- `doctor` has two new warnings: `project/delegate-invalid` for a `Delegates`
+  row that breaks the format (or a table that cannot be read), and
+  `project/generated-out-of-date` for a file generated from the index that is
+  missing, or recorded, unedited and out of date. A generated file you edited,
+  or an own file on its path, keeps the pending warning
+  (`boundary/pending-*`), which now names the row it is generated from.
+- Project skill wrappers. With the `claude` runtime, `init` and `update`
+  generate `.claude/skills/<name>/SKILL.md` for each valid `Skills` row that
+  can have one, so `/<name>` is an explicit entry to the project skill in
+  Claude Code. The wrapper carries `disable-model-invocation: true`, loads the
+  row's `Physical path` and, for a runbook, applies the kit's runbook rules
+  before the first step. It is recorded and retired with its row, except that
+  an invalid row whose name cannot name a skill folder holds every project
+  wrapper until it is fixed. A valid row
+  gets no wrapper when its name is not lowercase letters, digits and single
+  hyphens of at most 64 characters, when the name repeats, or when its
+  `Trigger` is empty: the plan shows a note and nothing is written or deleted
+  for it. Per their documentation (consulted 2026-12-10, not run), GitHub
+  Copilot CLI and VS Code sessions on the Claude agent harness also read
+  `.claude/skills/`. Nothing is generated in a repository without `claude`
+  (Codex reads only `.agents/skills/`); there, as everywhere, the router
+  reaches project skills through the index. `kit-root` is now a reserved kit
+  skill name: a `Skills` row with that name is not valid.
+- First `update`: a repository with the `claude` runtime and valid `Skills`
+  rows gets one wrapper per eligible row, shown as `create`. The dry run lists
+  up to three of them; with more, it prints one line with their count, such as
+  `- create: 5 file(s) (add --all to list them)`, and `--all` lists each one.
+  Until that update, `doctor` reports `project/generated-out-of-date` for each
+  missing wrapper.
+- A retired file generated from the index is named as such: the plan line ends
+  in `(no longer generated from .agents/project/index.md)` instead of
+  `(no longer shipped)`, the mode-switch error calls it an edited file
+  generated from `.agents/project/index.md` instead of an edited kit file, and
+  `boundary/pending-retired_edited` says that `update` no longer generates it
+  and how to settle it.
+- Kit texts: `project-overlay.md` has the rules for project delegates and
+  wrappers, `instructions.md` and the delegate matrix point to them,
+  `kit-boundary.md` describes the `Delegates` table and the wrappers, and
+  `add-project-pattern` has a delegate variant.
+
 ## 0.25.1-pilot-leftovers
 
 What the pilot run on `0.25.0` left for later. In your projects,

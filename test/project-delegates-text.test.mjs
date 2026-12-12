@@ -72,7 +72,7 @@ test('(d) kit-boundary.md describes the Delegates table with the columns the CLI
     assert.ok(text.includes(`## Delegates\n\n${header}\n`), `${file}: the catalog block needs "## Delegates" with ${header}`);
     // Pin of the text: the behavior is pinned by test/plugin-mode.test.mjs (F2, D15, D16).
     assert.ok(flat(text).includes('removes those keys (with a backup) only while they hold the kit\'s values, when plugin mode ends or a runtime leaves a plugin install'), `${file}: the F-QA1-08 sentence is missing`);
-    assert.ok(text.split('\n').length - 1 <= 190, `${file}: at most 190 lines (Phase 3 needs the rest)`);
+    assert.ok(text.split('\n').length - 1 <= 198, `${file}: at most 198 lines (the contract cap is 200)`);
   }
 });
 
@@ -102,5 +102,52 @@ test('(g) the docs explain project delegates and the generated adapter paths', a
   const text = flat(await read('docs/extending-the-workflow.md'));
   for (const phrase of ['## Project delegates', '.claude/agents/<slug>.md', '.github/agents/<slug>.agent.md', '.codex/agents/<slug>.toml', 'make <skill-name> a project delegate']) {
     assert.ok(text.includes(phrase), `docs/extending-the-workflow.md must say ${phrase}`);
+  }
+});
+
+// PRD shared-runtime-folders AC-19 (UC-8): the kit texts say the CLI generates
+// the wrapper of each Skills row for the claude runtime, never by hand, who
+// else reads that folder, and that the router still reaches project skills.
+// The behavior is pinned by test/project-skill-wrappers.test.mjs.
+test('(h) kit-boundary.md says the CLI generates the wrapper of a Skills row, who else reads it, and never by hand', async () => {
+  for (const file of bothCopies(kitBoundary)) {
+    const text = await read(file);
+    const rules = flat(section(text, '## Project skills and native discovery'));
+    for (const phrase of ['.claude/skills/<name>/SKILL.md', 'workflow-kit update', 'Copilot CLI', 'by hand', 'through the index']) {
+      assert.ok(rules.includes(phrase), `${file}: "Project skills and native discovery" must say ${phrase}`);
+    }
+    assert.ok(rules.includes('per their documentation'), `${file}: what other runtimes read is worded as documented, not as a fact the kit ran`);
+    assert.ok(!flat(text).includes('do not find'), `${file}: the old "do not find" sentence is still there`);
+  }
+});
+
+test('(i) instructions.md names the generated wrapper of a project skill and who reads that folder', async () => {
+  for (const file of bothCopies(instructions)) {
+    const text = await read(file);
+    assert.ok(!flat(text).includes('no runtime discovers that folder natively'), `${file}: the old sentence is still there`);
+    const wrappers = text.split('\n').find((line) => line.startsWith('- `.claude/skills/**`')) ?? '';
+    assert.ok(wrappers.includes('`Skills` row') && wrappers.includes('Copilot CLI'), `${file}: the .claude/skills line must name the Skills row wrappers and Copilot CLI`);
+    const projectSkills = text.split('\n').find((line) => line.includes('`.agents/project/skills/**`')) ?? '';
+    assert.ok(projectSkills.includes('generated wrapper'), `${file}: the project skills line must name the generated wrapper`);
+  }
+});
+
+test('(j) project-overlay.md gives the router and the generated wrapper as the two entries, and a runbook wrapper keeps the Runbooks rules', async () => {
+  for (const file of bothCopies(projectOverlay)) {
+    const text = await read(file);
+    assert.ok(!flat(text).includes('only way to reach'), `${file}: the old "only way to reach" sentence is still there`);
+    const order = flat(section(text, '## Catalog order'));
+    for (const phrase of ['wrapper', '`/<name>`', '`## Runbooks`', 'by hand']) {
+      assert.ok(order.includes(phrase), `${file}: "Catalog order" must say ${phrase}`);
+    }
+    assert.ok(flat(section(text, '## Runbooks')).includes('`/<name>`'), `${file}: the Runbooks match rule must count an explicit /<name>`);
+  }
+});
+
+test('(k) add-project-pattern sends the user to the dry run with --all for the generated files', async () => {
+  for (const file of bothCopies(addProjectPattern)) {
+    const text = flat(await read(file));
+    assert.ok(text.includes('`workflow-kit update --all`'), `${file}: the dry run with --all is missing`);
+    assert.ok(!text.includes('which lists the adapters it generates'), `${file}: the old dry-run sentence is still there`);
   }
 });

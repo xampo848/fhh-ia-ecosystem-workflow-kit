@@ -38,9 +38,9 @@ contract in `.agents/instructions.md` wins.
 - The compact startup discovery index lives at `.agents/skills/index.md`.
 - The neutral full skill registry lives at `.agents/skills/registry.md`.
 - Shared repo-owned skill bodies live physically under `.agents/skills/**`.
-- `.claude/skills/**` holds generated Claude Code wrappers for the directly routable workflow skills; GitHub Copilot and Codex read `.agents/skills/**` directly.
+- `.claude/skills/**` holds generated Claude Code wrappers, never written by hand: the kit's, for the directly routable workflow skills, and, with the `claude` runtime, one per valid `Skills` row of `.agents/project/index.md` that can name a skill folder. Claude Code reads that folder, and so do GitHub Copilot CLI and VS Code Claude-harness sessions per their documentation; GitHub Copilot and Codex get no skill wrapper, and their adapters reach the skill bodies under `.agents/skills/**` by path through `.agents/skills/index.md`.
 - `.github/**` and `.codex/**` remain valid runtime wrappers, but they must point back to `.agents/` and must not redefine workflow logic.
-- Kit and project ownership is defined in `.agents/kit-boundary.md` and the manifest `.agents/workflow-kit/manifest.json`. Project skills live under `.agents/project/skills/**`, are registered in `.agents/project/index.md`, and are reached through `workflow-router`: no runtime discovers that folder natively.
+- Kit and project ownership is defined in `.agents/kit-boundary.md` and the manifest `.agents/workflow-kit/manifest.json`. Project skills live under `.agents/project/skills/**`, are registered in `.agents/project/index.md`, and are reached through `workflow-router`, since no runtime scans that folder; with the `claude` runtime, each one whose name can name a skill folder also gets a generated wrapper (`.agents/kit-boundary.md`, "Project skills and native discovery").
 
 This means canonical ownership and physical skill storage are both neutral. Runtime wrappers may keep symlinks or thin adapters for tool compatibility, but `.agents/skills/**` is the source path for active skill loading.
 

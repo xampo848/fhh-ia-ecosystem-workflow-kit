@@ -16,7 +16,7 @@ import { findKnownKitText, holdsKitLines, previousKitTexts } from './adapter-kit
 import { backupFileMarker, layoutMigrationId, pendingEditReasons, prepareLayoutMigration, projectIndexPath, requireMigrationBackups } from './migration.mjs';
 // project-catalog.mjs imports this module first (see its header); none of
 // its bindings is used while this module is evaluated.
-import { loadKitSkillNames, loadProjectCatalog } from './project-catalog.mjs';
+import { loadKitSkillNames, loadProjectCatalog, projectSkillWrapperOf, projectSkillWrapperPath, projectSkillWrapperProblem, renderProjectSkillWrapper } from './project-catalog.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const templatesRoot = path.join(packageRoot, 'templates');
@@ -424,6 +424,8 @@ async function planInstall(options = {}) {
   });
   const delegates = await projectDelegateOperations({ targetPath, manifest, runtimes, catalog, modelProfiles, pluginMode, operations, previousFiles, mode: 'init', backupMode });
   operations.push(...delegates.operations);
+  const wrappers = await projectSkillWrapperOperations({ targetPath, manifest, runtimes, catalog, modelProfiles, pluginMode, operations, previousFiles, mode: 'init', backupMode });
+  operations.push(...wrappers.operations);
   if (!pluginMode) operations.push(...await buildOneTimeDocsMigrationOperations({ targetPath, previousFiles }));
   const notices = [];
   if (options.ensureWorkspaceIgnore !== false) {
@@ -431,7 +433,7 @@ async function planInstall(options = {}) {
     operations.push(...ignore.operations);
     notices.push(...ignore.notices);
   }
-  notices.push(...delegates.notices);
+  notices.push(...delegates.notices, ...wrappers.notices);
   const kitQualityGate = pluginMode ? await packageKitQualityGate() : undefined;
   operations.push(...projectInstructionWrapperOperations({ targetPath, runtimes, operations, instructionInspection, backupMode, kitQualityGate }));
   operations.push(...await buildStackPackOperations({ targetPath, stackPack, previousFiles }));
@@ -547,19 +549,33 @@ async function planUpdate(options = {}) {
     pluginMode
   });
   // Before the decisions on pending files, so --edited reaches a project
-  // delegate adapter. A layout migration writes the index rows it moves, and
-  // they are read by the next update.
-  const delegates = await projectDelegateOperations({
+  // delegate adapter or skill wrapper. A layout migration writes the index
+  // rows it moves, and the next update reads its Delegates rows.
+  const projectGenerated = {
     targetPath, manifest, runtimes, catalog, modelProfiles, pluginMode, operations,
     previousFiles: migration?.plannerFiles ?? previousFiles,
     mode: existingState ? 'update' : 'adopt',
     backupMode,
     recordsWholeFiles: migrating
-  });
+  };
+  const delegates = await projectDelegateOperations(projectGenerated);
   operations.push(...delegates.operations);
+  const planWrappers = async () => {
+    const planned = await projectSkillWrapperOperations(projectGenerated);
+    operations.push(...planned.operations);
+    return planned;
+  };
+  // The Skills rows a layout migration moves are planned only once its
+  // operations are complete: their wrappers come in the same plan, after the
+  // decisions (a wrapper path it leaves pending gets its decisions on the
+  // next update).
+  let wrappers = migration ? null : await planWrappers();
   // A switch to plugin mode decides its pending files once the retired ones are known.
   const shadows = switching ? [] : await planEditedDecisions({ targetPath, operations, edited: options.edited ?? {}, manifest, migration });
-  if (migration) await migration.completeOperations(operations, shadows);
+  if (migration) {
+    await migration.completeOperations(operations, shadows);
+    wrappers = await planWrappers();
+  }
   const ignore = await buildWorkspaceIgnoreOperations({ targetPath, backupMode, manifest });
   operations.push(...ignore.operations);
   const kitQualityGate = pluginMode ? await packageKitQualityGate() : undefined;
@@ -572,7 +588,12 @@ async function planUpdate(options = {}) {
   // A runtime that leaves a plugin install also takes the generated files of
   // that runtime (the Copilot wrappers), as a switch to plugin mode does.
   const retireGenerated = switching || (pluginMode && droppedRuntimes.length > 0);
-  const retired = existingState ? await planRetiredFiles({ targetPath, manifest, previousFiles, operations, pluginMode, switching: retireGenerated, keptPaths: delegates.keptPaths }) : { operations: [], missing: [] };
+  const retired = existingState
+    ? await planRetiredFiles({ targetPath, manifest, previousFiles, operations, pluginMode, switching: retireGenerated, keptPaths: new Set([...delegates.keptPaths, ...wrappers.keptPaths]) })
+    : { operations: [], missing: [] };
+  // A retired file the project index generated: the plan does not say the kit stopped shipping it.
+  const generatedFromIndex = new Set([...delegates.recordedPaths, ...wrappers.recordedPaths]);
+  for (const item of retired.operations) if (generatedFromIndex.has(item.relativePath)) item.projectGenerated = true;
   operations.push(...retired.operations);
   if (switching) {
     await planEditedDecisions({ targetPath, operations, edited: options.edited ?? {}, manifest, switching });
@@ -627,7 +648,7 @@ async function planUpdate(options = {}) {
     // The TUI names a switch, not the layout migration, as the block it does not list.
     modeSwitch: Boolean(switchTo),
     migrations,
-    notices: [...ignore.notices, ...delegates.notices],
+    notices: [...ignore.notices, ...delegates.notices, ...wrappers.notices],
     nextInstallState,
     toolkitVersion: options.toolkitVersion ?? null,
     previousToolkitVersion: existingState?.toolkitVersion ?? null,
@@ -943,7 +964,7 @@ function assertModeSwitchSettled(operations, runtimeFlag = '', targetPath = unde
   const pending = operations.filter((item) => item.operation === 'skip_modified' || (item.operation === 'skip_unmanaged' && item.reason === 'invalid_managed_block'));
   if (pending.length === 0) return;
   const lines = pending.map((item) => {
-    const what = item.retired ? 'edited kit file; the switch deletes it' : item.reason;
+    const what = item.retired ? `edited ${item.projectGenerated ? `file generated from ${projectIndexPath}` : 'kit file'}; the switch deletes it` : item.reason;
     const settle = item.decisions?.length > 0 ? item.decisions.join(' | ') : 'no --edited decision applies; fix its workflow-kit markers by hand';
     return `- ${item.relativePath} (${what}): ${settle}`;
   });
@@ -1234,7 +1255,8 @@ export function formatPlan(plan) {
   // do; under a layout migration those lines already list them.
   const migrationListsPending = (plan.migrations ?? []).some((migration) => migration.id === layoutMigrationId);
   for (const item of plan.operations) {
-    let note = item.retired ? ` (no longer shipped${item.operation === 'skip_modified' ? '; edited, kept' : ''})` : '';
+    const kept = item.operation === 'skip_modified' ? '; edited, kept' : '';
+    let note = item.retired ? ` (${item.projectGenerated ? `no longer generated from ${projectIndexPath}` : 'no longer shipped'}${kept})` : '';
     // A seed exists: the project owns it, the kit leaves it as it is.
     if (item.operation === 'skip_unmanaged' && item.reason === 'project_owned') note = ' (project-owned; left as it is)';
     if (item.untracked) note = ' (kit-location removed; leaves the install as a project file)';
@@ -1497,8 +1519,8 @@ export function projectDelegateFiles({ catalogRows, runtimes, catalog, modelProf
 
 // The plan of the project delegate adapters, read from the project index as
 // the plan leaves it (it is only read, never written). Returns the operations,
-// one plan note per Delegates problem, and the recorded adapter paths that
-// must not retire:
+// one plan note per Delegates problem, the recorded project adapter paths
+// (recordedPaths) and those of them that must not retire (keptPaths):
 // (a) every path of the slug of an invalid row that can still name its files;
 // (b) every recorded project delegate path when a problem cannot name its
 //     files (an unreadable index, a malformed table, a row with a bad slug);
@@ -1524,13 +1546,13 @@ export async function projectDelegateOperations({ targetPath, manifest, runtimes
   const { catalog: projectCatalog, unreadable } = await loadProjectCatalog({ targetPath, kitDelegateSlugs, kitSkillNames: await loadKitSkillNames(), plannedContent });
   if (unreadable) {
     keepAllRecorded();
-    return { operations: [], notices: [`${projectIndexPath} cannot be read (${unreadableReason({ code: unreadable })}); no project delegate file is written or deleted until it can.`], keptPaths };
+    return { operations: [], notices: [`${projectIndexPath} cannot be read (${unreadableReason({ code: unreadable })}); no project delegate file is written or deleted until it can.`], keptPaths, recordedPaths: recorded };
   }
   const problems = (projectCatalog?.problems ?? []).filter((problem) => problem.table === 'Delegates');
   const tableProblems = problems.filter((problem) => problem.row === null);
   if (tableProblems.length > 0) {
     keepAllRecorded();
-    return { operations: [], notices: tableProblems.map((problem) => `${problem.reason} No project delegate file is written or deleted until the table can be read.`), keptPaths };
+    return { operations: [], notices: tableProblems.map((problem) => `${problem.reason} No project delegate file is written or deleted until the table can be read.`), keptPaths, recordedPaths: recorded };
   }
   const rows = new Map();
   for (const problem of problems) rows.set(problem.row, [...(rows.get(problem.row) ?? []), problem]);
@@ -1549,7 +1571,97 @@ export async function projectDelegateOperations({ targetPath, manifest, runtimes
   const files = projectDelegateFiles({ catalogRows: projectCatalog?.delegates ?? [], runtimes, catalog, modelProfiles, pluginMode });
   await assertPathShapes(targetPath, files.map((file) => file.relativePath));
   const planned = await planTemplateFiles({ targetPath, files, manifest, mode, previousFiles, backupMode, recordsWholeFiles, catalog, modelProfiles, migratedInstructions: {}, pluginMode });
-  return { operations: planned, notices, keptPaths };
+  return { operations: planned, notices, keptPaths, recordedPaths: recorded };
+}
+
+// Project skill wrappers (PRD shared-runtime-folders 2.5, decisions 20 and
+// 21): with the claude runtime installed, every valid Skills row that can have
+// a wrapper becomes one, in repo and plugin mode; in plugin mode it names the
+// kit root skill.
+export function projectSkillWrapperFiles({ catalogRows, runtimes, pluginMode }) {
+  if (!runtimes.includes('claude')) return [];
+  const kitLocation = pluginMode ? pluginName : null;
+  return catalogRows
+    .filter((row) => projectSkillWrapperProblem(row, catalogRows) === null)
+    .map((row) => ({ relativePath: projectSkillWrapperPath(row.name), sourcePath: null, content: renderProjectSkillWrapper(row, { kitLocation }) }))
+    .sort((a, b) => a.relativePath.localeCompare(b.relativePath));
+}
+
+// Whether a name passes the wrapper name rule (it can name its own folder).
+const isWrapperName = (name) => projectSkillWrapperProblem({ line: null, name, trigger: name }, []) === null;
+
+// The plan of the project skill wrappers, as projectDelegateOperations plans
+// the delegate adapters: the index is only read, as the plan leaves it.
+// Returns the operations, the plan notes, the recorded project wrapper paths
+// (recordedPaths; a wrapper with a kit skill name is the kit's) and those of
+// them that must not retire (keptPaths):
+// (a) the path of an invalid or wrapper-less row whose name can name its
+//     folder (a row with a kit skill name protects nothing: that path is the
+//     kit's, and a valid row whose name cannot name a folder protects nothing:
+//     it maps to no wrapper and waits for no fix);
+// (b) every recorded wrapper when a problem cannot name its folder (an
+//     unreadable index, a malformed Skills table, an invalid row whose name
+//     cannot name a folder, whose note says so);
+// (c) in repo mode only, every recorded wrapper when claude leaves the
+//     runtimes; in plugin mode they retire with the runtime.
+// A row that is gone protects nothing, so its wrapper retires. Skills notes
+// appear only with claude or with a recorded wrapper (decision 21).
+export async function projectSkillWrapperOperations({ targetPath, manifest, runtimes, catalog, modelProfiles, pluginMode, operations, previousFiles = {}, mode, backupMode, recordsWholeFiles = false }) {
+  const kitSkillNames = await loadKitSkillNames();
+  const recorded = Object.keys(previousFiles).filter((relativePath) => {
+    const name = projectSkillWrapperOf(relativePath);
+    return name !== null && !kitSkillNames.has(name);
+  });
+  const keptPaths = new Set(pluginMode || runtimes.includes('claude') ? [] : recorded);
+  const keepAllRecorded = () => recorded.forEach((relativePath) => keptPaths.add(relativePath));
+  const noting = runtimes.includes('claude') || recorded.length > 0;
+  const notes = (texts) => (noting ? texts : []);
+  const plannedContent = (relativePath) => {
+    const planned = operations.find((item) => item.relativePath === relativePath);
+    return planned && !nonWritingOperations.has(planned.operation) && planned.operation !== 'delete_with_backup' ? planned.content : undefined;
+  };
+  const kitDelegateSlugs = new Set(catalog.agents.map((agent) => agent.slug));
+  const { catalog: projectCatalog, unreadable } = await loadProjectCatalog({ targetPath, kitDelegateSlugs, kitSkillNames, plannedContent });
+  const result = (planned, texts) => ({ operations: planned, notices: notes(texts), keptPaths, recordedPaths: recorded });
+  if (unreadable) {
+    keepAllRecorded();
+    return result([], [`${projectIndexPath} cannot be read (${unreadableReason({ code: unreadable })}); no Claude Code wrapper of a Skills row is written or deleted until it can.`]);
+  }
+  const problems = (projectCatalog?.problems ?? []).filter((problem) => problem.table === 'Skills');
+  const tableProblems = problems.filter((problem) => problem.row === null);
+  if (tableProblems.length > 0) {
+    keepAllRecorded();
+    return result([], tableProblems.map((problem) => `${problem.reason} No Claude Code wrapper of a Skills row is written or deleted until the table can be read.`));
+  }
+  // One entry per row without a wrapper: an invalid row, with every reason,
+  // or a valid row that cannot have one.
+  const rows = new Map();
+  for (const problem of problems) {
+    const row = rows.get(problem.row) ?? { name: problem.name, reasons: [], invalid: true };
+    rows.set(problem.row, { ...row, reasons: [...row.reasons, problem.reason] });
+  }
+  const validRows = projectCatalog?.skills ?? [];
+  for (const row of validRows) {
+    const reason = projectSkillWrapperProblem(row, validRows);
+    if (reason !== null) rows.set(row.line, { name: row.name, reasons: [reason], invalid: false });
+  }
+  const texts = [];
+  for (const [line, { name, reasons, invalid }] of [...rows].sort(([a], [b]) => a - b)) {
+    const note = `${projectIndexPath}, Skills row on line ${line}: ${reasons.join(' ')} No Claude Code wrapper of this row is written or deleted.`;
+    // A kit skill name protects nothing: its path is the kit's wrapper.
+    if (kitSkillNames.has(name)) texts.push(note);
+    else if (isWrapperName(name)) {
+      keptPaths.add(projectSkillWrapperPath(name));
+      texts.push(note);
+    } else if (invalid) {
+      keepAllRecorded();
+      texts.push(`${note} Its name cannot name a wrapper folder, so no project skill wrapper is deleted until this row is fixed.`);
+    } else texts.push(note);
+  }
+  const files = projectSkillWrapperFiles({ catalogRows: validRows, runtimes, pluginMode });
+  await assertPathShapes(targetPath, files.map((file) => file.relativePath));
+  const planned = await planTemplateFiles({ targetPath, files, manifest, mode, previousFiles, backupMode, recordsWholeFiles, catalog, modelProfiles, migratedInstructions: {}, pluginMode });
+  return result(planned, texts);
 }
 
 // Local state the kit writes in the target repository must be ignored by Git
