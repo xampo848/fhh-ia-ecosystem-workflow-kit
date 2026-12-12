@@ -12,8 +12,10 @@ import packageJson from '../package.json' with { type: 'json' };
 import { applyJournalRelativePath } from '../src/apply.mjs';
 import { runCli } from '../src/cli.mjs';
 import { formatDoctorResult, runDoctor } from '../src/doctor.mjs';
+import { delegatesColumns } from '../src/migration.mjs';
+import { delegateAdapterPath, projectGeneratedMarker } from '../src/model-profiles.mjs';
 import { installStateRelativePath } from '../src/planner.mjs';
-import { kitLocationBlockName, pluginAdapterContent, pluginListTimeoutMs } from '../src/plugin-mode.mjs';
+import { kitLocationBlockName, pluginAdapterContent, pluginListTimeoutMs, pluginName } from '../src/plugin-mode.mjs';
 import { createMemoryIo, hashTree, makeTempRepo } from './helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -366,6 +368,33 @@ test('R11: in plugin mode only an agent with the repo-mode generator marker is m
   }
 });
 
+// AC-5 pin: the per-folder result for .codex/agents/ now that the shared
+// folders come from the manifest. It passes before and after that change: an
+// own codex file in a plugin install is neither recorded nor the kit's content,
+// so it never reaches the marker rule; it stays to catch a change of that
+// result. Codex has no plugin, so a claude plugin install holds the file.
+test('AC-5 pin: in plugin mode an own .codex/agents file stays out of mode/repo-and-plugin and the kit copy stays in it', async () => {
+  const agent = '.codex/agents/turbo-backend.toml';
+  const cases = [
+    { name: 'own codex agent with a kit slug', content: async () => 'name = "turbo-backend"\ndescription = "Our own backend agent."\n', mixed: false },
+    { name: 'repo-mode codex agent', content: () => adapterTemplate(`codex/${agent}`), mixed: true }
+  ];
+  const { executor } = executorDouble(installed(packageJson.version));
+  for (const { name, content, mixed } of cases) {
+    const target = await install('claude');
+    await write(target, agent, await content());
+
+    const mix = findings(await doctor(target, executor), 'mode/repo-and-plugin');
+
+    if (mixed) {
+      assert.equal(mix.length, 1, name);
+      assert.ok(mix[0].message.includes(agent), `${name}: ${mix[0].message}`);
+    } else {
+      assert.deepEqual(mix, [], name);
+    }
+  }
+});
+
 // F5: the default executor, against a `claude` that ignores SIGTERM and keeps
 // a child holding its output open. The CLI runs as a separate process so a
 // hang shows up as a process that does not exit.
@@ -619,4 +648,56 @@ test('init --mode plugin --apply says the marketplace serves the published versi
   const init = await cli(['init', '--target', target, '--mode', 'plugin', '--runtime', 'claude', '--apply', '--yes']);
   assert.equal(init.code, 0, init.stderr);
   assert.match(init.stdout, new RegExp(`- Claude Code: cd ${target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} && ${claudeInstall}\\nEach person runs it once per clone of this repository; the repository only declares the plugin\\.\\nThe marketplace serves the version published on the kit's \`plugin\` branch, which may be older than this CLI until the maintainer publishes again; run \`workflow-kit doctor --target \\S+\` to check it\\.\\n`));
+});
+
+// AC-14 (doctor, PRD shared-runtime-folders 2.4): the project delegate
+// adapters a plugin update writes in the repository are the project's, not a
+// second copy of the kit.
+test('pin, AC-14 (doctor): after a plugin update writes the adapters of a valid Delegates row in the plugin variant, doctor has no mode/repo-and-plugin and no project/* code', async () => {
+  const target = await install('claude,copilot');
+  const skillPath = '.agents/project/skills/csv-import/SKILL.md';
+  await write(target, skillPath, '---\nname: csv-import\ndescription: Importing CSV files.\n---\n\n# CSV import\n');
+  await write(target, '.agents/project/index.md', [
+    '# Project index', '',
+    '## Skills', '', '| Skill name | Class | Trigger | Physical path | Cost hint |', '| --- | --- | --- | --- | --- |',
+    `| \`csv-import\` | Pattern | Importing CSV files | \`${skillPath}\` | lean |`, '',
+    '## Delegates', '', `| ${delegatesColumns.join(' | ')} |`, `|${' --- |'.repeat(delegatesColumns.length)}`,
+    '| csv-importer | csv-import | Importing a CSV file into the store | Yes | Mediano |', ''
+  ].join('\n'));
+  const update = await cli(['update', '--target', target, '--apply', '--yes']);
+  assert.equal(update.code, 0, update.stderr);
+  for (const runtime of ['claude', 'copilot']) {
+    const content = await read(target, delegateAdapterPath(runtime, 'csv-importer'));
+    assert.ok(content.includes(projectGeneratedMarker) && content.includes(`Kit location: this kit runs as the plugin \`${pluginName}\`.`), `${runtime}: plugin variant`);
+  }
+  const { executor } = executorDouble(installed(packageJson.version));
+
+  const result = await doctor(target, executor);
+
+  assert.deepEqual(findings(result, 'mode/repo-and-plugin'), [], JSON.stringify(result.diagnostics, null, 2));
+  assert.deepEqual(findings(result, 'project/'), []);
+});
+
+// PRD shared-runtime-folders 2.5 (AC-17, decision 20): the wrapper a plugin
+// update writes for a valid Skills row is the project's, not a second copy of
+// the kit; mode/repo-and-plugin only walks the files the kit ships.
+test('pin, AC-17 (doctor): in a plugin install with claude, the wrapper of a valid Skills row is no mode/repo-and-plugin and no project/generated-out-of-date', async () => {
+  const target = await install('claude');
+  const skillPath = '.agents/project/skills/csv-import/SKILL.md';
+  await write(target, skillPath, '---\nname: csv-import\ndescription: Importing CSV files.\n---\n\n# CSV import\n');
+  await write(target, '.agents/project/index.md', [
+    '# Project index', '',
+    '## Skills', '', '| Skill name | Class | Trigger | Physical path | Cost hint |', '| --- | --- | --- | --- | --- |',
+    `| \`csv-import\` | Pattern | Importing CSV files | \`${skillPath}\` | lean |`, ''
+  ].join('\n'));
+  const update = await cli(['update', '--target', target, '--apply', '--yes']);
+  assert.equal(update.code, 0, update.stderr);
+  const wrapper = await read(target, '.claude/skills/csv-import/SKILL.md');
+  assert.ok(wrapper.includes(projectGeneratedMarker) && wrapper.includes(`${pluginName}:kit-root`), 'the plugin variant of the wrapper');
+  const { executor } = executorDouble(installed(packageJson.version));
+
+  const result = await doctor(target, executor);
+
+  assert.deepEqual(findings(result, 'mode/repo-and-plugin'), [], JSON.stringify(result.diagnostics, null, 2));
+  assert.deepEqual(findings(result, 'project/generated-out-of-date'), []);
 });

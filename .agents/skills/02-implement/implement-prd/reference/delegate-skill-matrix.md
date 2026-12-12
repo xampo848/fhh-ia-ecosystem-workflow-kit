@@ -10,6 +10,8 @@ Antigravity 2.0 documents project-scoped agents, worktrees, reusable skills, MCP
 
 In plugin mode the adapter files below are not in the repository: the plugin delivers the same agents, named `fhh:<slug>` (for example `fhh:turbo-backend`). Launch a delegate by that name there; the shared skill path stays the execution contract.
 
+A project adds its own delegates with the `Delegates` table of `.agents/project/index.md`: `workflow-kit update` (and `init`) generates their adapters at these same paths, named by the slug. In plugin mode it does too, in the repository, only for Claude Code and GitHub Copilot. Project delegates add to the roles below and never replace one (see "Project delegates" in `.agents/skills/00-router/workflow-router/reference/project-overlay.md`).
+
 ## Delegate Skill Matrix
 
 | Step | Skill | Alias | Shared skill path | Codex adapter | Copilot adapter | Claude adapter | Antigravity 2.0 | Writes |

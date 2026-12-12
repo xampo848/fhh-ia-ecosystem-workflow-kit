@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { backupIgnoreEntry, gitignoreHasBackupEntry, gitignoreHasWorkspaceEntry, workspaceDirectory } from './planner.mjs';
 import { updateAdvice } from './plugin-mode.mjs';
-import { classifyPath, legacyPathFor, loadKitManifest } from './kit-manifest.mjs';
+import { classifyPath, isInSharedFolder, legacyPathFor, loadKitManifest } from './kit-manifest.mjs';
 
 export const staleWorkspaceDays = 14;
 export const section10LineGuide = 60;
@@ -95,7 +95,7 @@ async function readOptional(file) {
   }
 }
 
-export async function projectContextDiagnostics({ targetPath, pluginMode = false }) {
+export async function projectContextDiagnostics({ targetPath, pluginMode = false, distributedPaths = new Set() }) {
   const manifest = await loadKitManifest();
   const legacyPath = legacyPathFor(manifest, projectContextPath);
   const current = await readOptional(path.join(targetPath, projectContextPath));
@@ -127,8 +127,12 @@ export async function projectContextDiagnostics({ targetPath, pluginMode = false
     try {
       await fs.access(path.join(targetPath, candidate));
     } catch {
-      // Plugin mode: the plugin delivers the kit paths, the repo does not hold them.
-      if (pluginMode && ['kit', 'derived'].includes(classifyPath(manifest, candidate)?.class)) continue;
+      // Plugin mode: the plugin delivers the kit paths, the repo does not hold
+      // them. In a shared runtime folder the kit owns only the paths it
+      // distributes; any other path there is the project's own (PRD 2.2).
+      if (pluginMode && (isInSharedFolder(manifest, candidate)
+        ? distributedPaths.has(candidate)
+        : ['kit', 'derived'].includes(classifyPath(manifest, candidate)?.class))) continue;
       missing.add(candidate);
     }
   }
