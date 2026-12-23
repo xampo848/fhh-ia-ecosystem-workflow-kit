@@ -2706,7 +2706,7 @@
         "docs/workflow/standards/setup-and-migration.md": "2bfc5f740c961ea1"
       },
       "doctor": {
-        "sha256": "efbaf761e79e57ad",
+        "sha256": "7c69eb65068d2ed1",
         "lines": [
           "exit 0",
           "Target: <target>",
@@ -2718,6 +2718,8 @@
           "Doctor: ok",
           "Diagnostics:",
           "- [project-context/not-initialized] .agents/project/context.md: Still the template. Ask your agent for the initial Discovery of the project (an N2 task the router handles as project context setup), review the diff, and check that the template marker is gone. (warning)",
+          "- [project-instructions/not-initialized] .agents/project/backend.md: Still the template, so agents get no backend rules of this project. Fill it in (the initial Discovery of the project does), or replace its whole content with one line saying the project has no backend. (warning)",
+          "- [project-instructions/not-initialized] .agents/project/frontend.md: Still the template, so agents get no frontend rules of this project. Fill it in (the initial Discovery of the project does), or replace its whole content with one line saying the project has no frontend. (warning)",
           "",
           "--- stderr ---",
           ""
@@ -3107,7 +3109,7 @@
         "docs/workflow/standards/setup-and-migration.md": "2bfc5f740c961ea1"
       },
       "doctor": {
-        "sha256": "9e0ffbaa00b33e4b",
+        "sha256": "72844cf874c73270",
         "lines": [
           "exit 0",
           "Target: <target>",
@@ -3119,6 +3121,8 @@
           "Doctor: ok",
           "Diagnostics:",
           "- [project-context/not-initialized] .agents/project/context.md: Still the template. Ask your agent for the initial Discovery of the project (an N2 task the router handles as project context setup), review the diff, and check that the template marker is gone. (warning)",
+          "- [project-instructions/not-initialized] .agents/project/backend.md: Still the template, so agents get no backend rules of this project. Fill it in (the initial Discovery of the project does), or replace its whole content with one line saying the project has no backend. (warning)",
+          "- [project-instructions/not-initialized] .agents/project/frontend.md: Still the template, so agents get no frontend rules of this project. Fill it in (the initial Discovery of the project does), or replace its whole content with one line saying the project has no frontend. (warning)",
           "",
           "--- stderr ---",
           ""
@@ -3500,7 +3504,7 @@
         "docs/workflow/standards/setup-and-migration.md": "2bfc5f740c961ea1"
       },
       "doctor": {
-        "sha256": "5f9a8719f962e0aa",
+        "sha256": "d0d4aec8f9b73d96",
         "lines": [
           "exit 0",
           "Target: <target>",
@@ -3512,6 +3516,8 @@
           "Doctor: ok",
           "Diagnostics:",
           "- [project-context/not-initialized] .agents/project/context.md: Still the template. Ask your agent for the initial Discovery of the project (an N2 task the router handles as project context setup), review the diff, and check that the template marker is gone. (warning)",
+          "- [project-instructions/not-initialized] .agents/project/backend.md: Still the template, so agents get no backend rules of this project. Fill it in (the initial Discovery of the project does), or replace its whole content with one line saying the project has no backend. (warning)",
+          "- [project-instructions/not-initialized] .agents/project/frontend.md: Still the template, so agents get no frontend rules of this project. Fill it in (the initial Discovery of the project does), or replace its whole content with one line saying the project has no frontend. (warning)",
           "",
           "--- stderr ---",
           ""
@@ -3916,7 +3922,7 @@
         "docs/workflow/standards/setup-and-migration.md": "2bfc5f740c961ea1"
       },
       "doctor": {
-        "sha256": "b6e354044763c3d1",
+        "sha256": "63b19691a631bd0c",
         "lines": [
           "exit 0",
           "Target: <target>",
@@ -3928,6 +3934,8 @@
           "Doctor: ok",
           "Diagnostics:",
           "- [project-context/not-initialized] .agents/project/context.md: Still the template. Ask your agent for the initial Discovery of the project (an N2 task the router handles as project context setup), review the diff, and check that the template marker is gone. (warning)",
+          "- [project-instructions/not-initialized] .agents/project/backend.md: Still the template, so agents get no backend rules of this project. Fill it in (the initial Discovery of the project does), or replace its whole content with one line saying the project has no backend. (warning)",
+          "- [project-instructions/not-initialized] .agents/project/frontend.md: Still the template, so agents get no frontend rules of this project. Fill it in (the initial Discovery of the project does), or replace its whole content with one line saying the project has no frontend. (warning)",
           "",
           "--- stderr ---",
           ""

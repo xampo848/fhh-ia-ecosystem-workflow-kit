@@ -145,6 +145,7 @@ copies.
 | --- | --- | --- |
 | `project-instructions/not-migrated` | rules exist only in `.github/instructions/`, so other runtimes skip them | run `workflow-kit update`; it copies them to `.agents/project/` and regenerates the Copilot file with a backup |
 | `project-instructions/wrapper-stale` | the generated Copilot file differs from the neutral one | run `workflow-kit update`; edit `.agents/project/<name>.md`, never the generated copy |
+| `project-instructions/not-initialized` | `.agents/project/backend.md` or `frontend.md` is still the installed template, so agents get no rules of that layer | fill it in (the initial Discovery of the project does), or replace its whole content with one line saying the project has no such layer |
 | `stack-pack/missing` | a stack pack is recorded but `.agents/project/stack.md` is gone | restore it from Git (`git checkout -- .agents/project/stack.md`), or copy the file `templates/stack-packs/<pack>/stack.md` of the workflow-kit package to that path: `update` does not recreate this one |
 
 Since `0.22.0` the quality gate default belongs to the kit
@@ -181,6 +182,10 @@ a version that generates them.
 | --- | --- | --- |
 | `project/delegate-invalid` | a `Delegates` row breaks the format (the message names its line and the reasons), or the `Delegates` table cannot be read. `update` skips that row and writes or deletes none of its files; with an unreadable table, or a row whose slug is not valid (the file names come from it), it deletes no project delegate file until that is fixed, and the message says so | fix the row (or the table), then run `workflow-kit update` |
 | `project/generated-out-of-date` | the adapter or wrapper of a valid row is missing, or it is recorded, unedited, and `update` would rewrite it because the row or the model profile changed | run `workflow-kit update` (a dry run) to see the change, then add `--apply --yes` |
+| `project/skill-invalid` | a `Skills` row of `.agents/project/index.md` breaks the catalog format (the message names its line and the reasons: missing file, kit skill name, class, or path), or the `Skills` table cannot be read | fix the row or its file; agents reach a project skill only through a valid row |
+| `project/skill-unregistered` | a `SKILL.md` under `.agents/project/skills/` has no row in the `Skills` table, so no agent is routed to it | register it (the `add-project-pattern` skill writes the row) or delete the file |
+| `project/extension-undeclared` | an `Extensions` row names a point the kit manifest does not declare, so the row is ignored and its file is never read | use a declared point (`instructions`, `quality-gate`, `workflow-router`), or shadow the skill |
+| `project/gate-weakening` | a line of `.agents/project/routing.md` or `.agents/project/quality-gate.md` reads as relaxing a kit gate ("skip the authorization gate", "tests are not required") | reword or remove it: project rules may tighten kit rules, never relax them, and the kit rule still applies. The check matches wording (English and Spanish) and can be wrong |
 
 An adapter or wrapper you edited by hand, or an own file at that path the
 install never recorded, does not get `project/generated-out-of-date`: it shows

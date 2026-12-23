@@ -274,7 +274,7 @@ test('AC-19: doctor on a repo-mode install runs no command and prints no install
     'Doctor: ok',
     'Diagnostics:'
   ]);
-  assert.deepEqual(result.diagnostics.map((item) => item.code), ['project-context/not-initialized']);
+  assert.deepEqual(result.diagnostics.map((item) => item.code), ['project-context/not-initialized', 'project-instructions/not-initialized', 'project-instructions/not-initialized']);
 });
 
 // QA-3 (D16, AC-19): in repo mode an entrypoint with the kit's block whose

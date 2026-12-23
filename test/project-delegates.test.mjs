@@ -615,22 +615,33 @@ test('pin (P2-D-b(c)), AC-13: in repo mode a runtime that leaves keeps its proje
   assert.equal((await stateFiles(target))[codexAdapterPath], undefined, 'install-state no longer records it');
 });
 
-test('pin, AC-16: doctor on an install whose generated adapters are up to date has no project/* code', async () => {
+// The catalog of these tests keeps one Skills row whose file is missing
+// (report-export): the overlay lint names it as project/skill-invalid
+// (test/project-overlay-lint.test.mjs), with or without an install-state.
+const delegateFindings = (result) => projectFindings(result).filter((item) => item.code !== 'project/skill-invalid');
+const skillInvalidRows = (result) => findingsOf(result, 'project/skill-invalid').map((item) => item.message.match(/project skill (\S+) points to missing/)?.[1]);
+
+test('pin, AC-16: doctor on an install whose generated adapters are up to date has no project/* code but the Skills row whose file is missing', async () => {
   const target = await installWithDelegate();
   const result = await runDoctor({ targetPath: target });
-  assert.deepEqual(projectFindings(result), []);
+  assert.deepEqual(delegateFindings(result), []);
+  assert.deepEqual(skillInvalidRows(result), ['report-export']);
 });
 
-test('pin: doctor without an install-state, or on an up-to-date install whose index has no Delegates table, has no project/* code', async () => {
+test('pin: doctor without an install-state, or on an up-to-date install whose index has no Delegates table, has no project/* code but the Skills row whose file is missing', async () => {
   const bare = await makeTempRepo();
   await writeCatalog(bare, { delegates: [delegateRow(slug), delegateRow('maybe-writer', { writes: 'Maybe' })] });
-  assert.deepEqual(projectFindings(await runDoctor({ targetPath: bare, runtime: runtimes })), [], 'no install-state');
+  const bareResult = await runDoctor({ targetPath: bare, runtime: runtimes });
+  assert.deepEqual(delegateFindings(bareResult), [], 'no install-state');
+  assert.deepEqual(skillInvalidRows(bareResult), ['report-export'], 'no install-state');
 
   const target = await makeTempRepo();
   await step(target, ['init', '--runtime', runtimes], { seeds: true });
   await writeCatalog(target);
   await step(target, ['update']);
-  assert.deepEqual(projectFindings(await runDoctor({ targetPath: target })), [], 'no Delegates table');
+  const tableless = await runDoctor({ targetPath: target });
+  assert.deepEqual(delegateFindings(tableless), [], 'no Delegates table');
+  assert.deepEqual(skillInvalidRows(tableless), ['report-export'], 'no Delegates table');
 });
 
 test('AC-12 (doctor), AC-13: an edited project delegate adapter whose row is gone is boundary/pending-retired_edited, named as generated from the project index, with what update and doctor do with it, and never as a file the kit no longer ships', async () => {

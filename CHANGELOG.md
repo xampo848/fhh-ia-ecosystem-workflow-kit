@@ -48,6 +48,18 @@ not change in this version.
   missing, or recorded, unedited and out of date. A generated file you edited,
   or an own file on its path, keeps the pending warning
   (`boundary/pending-*`), which now names the row it is generated from.
+- `doctor` checks what the project wrote in its overlay, with five more
+  warnings: `project/skill-invalid` for a `Skills` row that breaks the format
+  (missing file, kit skill name, class or path) or a table that cannot be
+  read; `project/skill-unregistered` for a `SKILL.md` under
+  `.agents/project/skills/` with no `Skills` row; `project/extension-undeclared`
+  for an `Extensions` row the manifest does not declare;
+  `project/gate-weakening` for a line of `.agents/project/routing.md` or
+  `.agents/project/quality-gate.md` that reads as relaxing a kit gate (it
+  matches wording, in English and Spanish, and can be wrong); and
+  `project-instructions/not-initialized` for a `backend.md` or `frontend.md`
+  that is still the template. A new install therefore shows three warnings
+  until the initial Discovery of the project, where it showed one.
 - Project skill wrappers. With the `claude` runtime, `init` and `update`
   generate `.claude/skills/<name>/SKILL.md` for each valid `Skills` row that
   can have one, so `/<name>` is an explicit entry to the project skill in

@@ -19,6 +19,7 @@ import { delegateAdapterOf, generatedMarker, loadDelegateCatalog, modelSettingLi
 import { backupIgnoreDiagnostics, projectContextDiagnostics, workspaceDiagnostics } from './workspace-diagnostics.mjs';
 import { projectInstructionDiagnostics } from './project-instructions.mjs';
 import { loadKitSkillNames, loadProjectCatalog, projectSkillWrapperOf } from './project-catalog.mjs';
+import { projectOverlayLintDiagnostics } from './project-overlay-lint.mjs';
 import { findSymlinkInPath, resolveInsideTarget, temporaryFileMarker } from './fs-safety.mjs';
 
 function checksum(content) {
@@ -640,6 +641,7 @@ export async function runDoctor(options = {}) {
     () => modeMixDiagnostics({ targetPath, manifest, state: storedState, pluginMode, files, shipped, overlay }),
     () => untrackedAdapterDiagnostics({ targetPath, manifest, state: storedState, pluginMode }),
     () => projectCatalogDiagnostics({ targetPath, manifest, state: storedState, runtimes, kitSkillNames }),
+    async () => projectOverlayLintDiagnostics({ targetPath, manifest, kitSkillNames: await kitSkillNames() }),
     ...(pluginMode ? [() => declarationDiagnostics({ targetPath, runtimes, recordedRuntimes: storedState?.runtimes ?? [] })] : []),
     // Never in repo mode: the only command doctor runs, and only to read.
     ...(pluginMode && runtimes.includes('claude')
