@@ -38,9 +38,9 @@ contract in `.agents/instructions.md` wins.
 - The compact startup discovery index lives at `.agents/skills/index.md`.
 - The neutral full skill registry lives at `.agents/skills/registry.md`.
 - Shared repo-owned skill bodies live physically under `.agents/skills/**`.
-- `.claude/skills/**` holds generated Claude Code wrappers for the directly routable workflow skills; GitHub Copilot and Codex read `.agents/skills/**` directly.
+- `.claude/skills/**` holds generated Claude Code wrappers, never written by hand: the kit's, for the directly routable workflow skills, and, with the `claude` runtime, one per valid `Skills` row of `.agents/project/index.md` that can name a skill folder. Claude Code reads that folder, and so do GitHub Copilot CLI and VS Code Claude-harness sessions per their documentation; GitHub Copilot and Codex get no skill wrapper, and their adapters reach the skill bodies under `.agents/skills/**` by path through `.agents/skills/index.md`.
 - `.github/**` and `.codex/**` remain valid runtime wrappers, but they must point back to `.agents/` and must not redefine workflow logic.
-- Kit and project ownership is defined in `.agents/kit-boundary.md` and the manifest `.agents/workflow-kit/manifest.json`. Project skills live under `.agents/project/skills/**`, are registered in `.agents/project/index.md`, and are reached through `workflow-router`: no runtime discovers that folder natively.
+- Kit and project ownership is defined in `.agents/kit-boundary.md` and the manifest `.agents/workflow-kit/manifest.json`. Project skills live under `.agents/project/skills/**`, are registered in `.agents/project/index.md`, and are reached through `workflow-router`, since no runtime scans that folder; with the `claude` runtime, each one whose name can name a skill folder also gets a generated wrapper (`.agents/kit-boundary.md`, "Project skills and native discovery").
 
 This means canonical ownership and physical skill storage are both neutral. Runtime wrappers may keep symlinks or thin adapters for tool compatibility, but `.agents/skills/**` is the source path for active skill loading.
 
@@ -368,7 +368,8 @@ In a repository that installed the kit, extend the workflow only from the
 project overlay `.agents/project/**`, following `.agents/kit-boundary.md`:
 
 - **add** a project skill under `.agents/project/skills/<name>/SKILL.md` and
-  register it in `.agents/project/index.md` (`add-project-pattern` does both);
+  register it in `.agents/project/index.md` (`add-project-pattern` does both),
+  and add a `Delegates` row there to make a `Pattern` skill a project delegate;
 - **extend** at a declared extension point, such as project routing rules in
   `.agents/project/routing.md` (the only extension of the router and of this
   file) or project additions in `.agents/project/quality-gate.md`;
@@ -464,6 +465,7 @@ Compressed delegation preference:
 - fall back to verbose delegates or inline execution when compressed output could hide important nuance;
 - in N2/N3 implementation the orchestrator does not read raw: see "Orchestrator reads (N2/N3)" in `.agents/skills/02-implement/implement-change/SKILL.md`;
 - in N2/N3, when delegating, pick one of the delegates installed for your runtime by role (listed in `.agents/skills/02-implement/implement-prd/reference/delegate-skill-matrix.md`): discovery `sherlock-estructura`, backend writer `turbo-backend`, frontend writer `pixel-ninja`, acceptance tests `testinator-5000`, focused validation or CI fixes `lint-ranger`, independent QA `qa-relampago`; for a narrow locate, edit, or review task use `cavecrew-investigator`, `cavecrew-builder`, or `cavecrew-reviewer`. Use `general-purpose` only when no catalog delegate fits the role, and state why before launching it.
+- a project delegate (a `Delegates` row of `.agents/project/index.md`) may take a slice or a bounded task whose signal matches its `Use when`, as `project delegate <slug>`, in addition to these roles and never instead of one (`.agents/skills/00-router/workflow-router/reference/project-overlay.md`, "Project delegates").
 
 ## Prompt-driven integration policy
 
