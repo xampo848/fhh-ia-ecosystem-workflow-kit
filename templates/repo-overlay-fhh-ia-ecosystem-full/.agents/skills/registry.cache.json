@@ -219,7 +219,7 @@
       "class": "Workflow",
       "path": ".agents/skills/02-implement/implement-change/SKILL.md",
       "loading_posture": "Explicit-only",
-      "skill_sha256": "be3dbba2da6036dc01fb1a961a370dd74d31f5baf6b92c971c8f6f6e91c3f044"
+      "skill_sha256": "d3acc74e25260c06cf4be33f3655e3b1dc9ecd875032d82206330b7378c3d569"
     },
     {
       "key": "implement-prd",

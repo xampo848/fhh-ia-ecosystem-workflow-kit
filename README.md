@@ -21,7 +21,7 @@ What the installed workflow does:
 One neutral source of truth lives in `.agents/`; runtime files such as
 `CLAUDE.md` or `AGENTS.md` are thin adapters that point back to it.
 
-> Status: public GitHub install, version `0.26.0-project-delegates`. The CLI
+> Status: public GitHub install, version `0.27.0-path-bound-standards`. The CLI
 > installs, updates, exports, checks and rolls back the workflow (the TUI does
 > all of that except rollback), with dry-run by default and backups before
 > every overwrite. The package is intentionally
@@ -86,6 +86,10 @@ The installer cannot know your project, so a few things are yours to complete, o
 | 4 | Keep your own skills, routing rules and catalog rows in the project overlay `.agents/project/` (skills in `.agents/project/skills/<name>/`, rows in `.agents/project/index.md`), never in the kit's `.agents/skills/` folders or catalogs. A repository installed before `0.22.0` gets them moved there by its first `update` (see `docs/migration.md`). | The kit replaces its own files and catalogs on every update; the router reads project skills from `.agents/project/index.md` after the kit catalog. | `doctor` reports no `boundary/unowned-path` and no `boundary/pending-*` finding |
 | 5 | Leave validation reuse in shadow mode for the first 2 or 3 implementations. If the shadow results never differed, add `validation_reuse: active` to `.agents/project/context.md`. | Reuse skips an expensive check only when the content is proven identical; shadow mode shows what it would have skipped before you trust it. | Section 10 of a PRD lists reused checks |
 | 6 | In the first implementation that has a QA re-entry, let it run both the focused and the full review and compare them (the workflow asks for this once). | Calibrates the focused QA re-entry for your project. | The comparison is recorded in that PRD |
+
+To say which paths a project standard applies to, add a `Standards` table to
+`.agents/project/index.md`: agents then read it when they change those files.
+See [Declare where a standard applies](docs/quickstart.md#declare-where-a-standard-applies).
 
 Updating an existing installation? Follow the same table after `workflow-kit update`; steps 1 and 4 are the ones older installations usually miss.
 

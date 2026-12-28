@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
-  "lastVerified": "2026-12-12",
+  "lastVerified": "2026-12-28",
   "scope": "templates/repo-overlay-fhh-ia-ecosystem-full",
   "remainingInventory": {
     "path": "templates/repo-overlay-fhh-ia-ecosystem-full",
     "fileCount": 179,
-    "pathContentSha256": "5f92d1dff339de5298cc4092fd1256dee7062080a13e4e52bc72d75e3ea3d335"
+    "pathContentSha256": "33c04660a41c81131e5d4cc4ae8bb93cd8600948b7f6a22e6c219771954fcef4"
   },
   "externalPathCoverage": [
     {

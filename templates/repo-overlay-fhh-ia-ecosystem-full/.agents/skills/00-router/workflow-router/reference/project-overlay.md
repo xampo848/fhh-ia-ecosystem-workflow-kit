@@ -137,6 +137,8 @@ layer file or a project `Pattern` skill applies to:
   `-`, `.`, `/`, and `*`, no leading `/` or `./`, no `..` or empty segment.
   `*` matches inside one segment, `**` is a whole segment and matches zero or
   more, and letter case counts.
+- A `Pattern` skill whose row matches a touched file is a candidate for the
+  implementation matcher even when its `Trigger` does not match the request.
 - An invalid row is ignored and never blocks: the update plan and `doctor`
   (`project/standard-invalid`) name it. `doctor` also names a glob that
   matches no file (`project/standard-unmatched`).

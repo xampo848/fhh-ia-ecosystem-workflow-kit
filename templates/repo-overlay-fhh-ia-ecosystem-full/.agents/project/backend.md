@@ -4,6 +4,8 @@
 
 Project rules for backend work. Delegates that touch this layer read this file;
 runtimes that load instructions from their own folder get a generated copy.
+Declare the paths it applies to in the `Standards` table of
+`.agents/project/index.md`.
 Stack-specific rules installed from a stack pack live in
 `.agents/project/stack.md`, which exists only when a stack pack was installed
 (`--stack`).

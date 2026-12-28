@@ -13,7 +13,10 @@ import packageJson from '../package.json' with { type: 'json' };
 import { runCli } from '../src/cli.mjs';
 import { runDoctor } from '../src/doctor.mjs';
 import { backupFileMarker, projectIndexPath } from '../src/migration.mjs';
-import { buildInstallPlan, buildUpdatePlan, formatPlan, installStateRelativePath, stackRulesPath, summarizeOperations } from '../src/planner.mjs';
+import { applyJournalRelativePath } from '../src/apply.mjs';
+import { loadAdapterKitTexts } from '../src/adapter-kit-texts.mjs';
+import { loadKitManifest } from '../src/kit-manifest.mjs';
+import { buildInstallPlan, buildUpdatePlan, formatPlan, installStateRelativePath, recordedChecksumOf, stackRulesPath, summarizeOperations } from '../src/planner.mjs';
 import { createMemoryIo, hashTree, makeTempRepo } from './helpers.mjs';
 
 const projectRoot = '.agents/project';
@@ -408,4 +411,44 @@ test('AC-2: an index without a Standards table, or with an empty one, adds no op
     outcomes.push([plan.operations.map((item) => `${item.operation} ${item.relativePath}`), plan.notices, (await doctorOn(target)).diagnostics.map((item) => `${item.code} ${item.path}`)]);
   }
   assert.deepEqual(outcomes[0], outcomes[1]);
+});
+
+test('AC-17: an install with the earlier kit block and own text around it gets only the block changed, and rollback restores it', async () => {
+  const adapters = ['CLAUDE.md', 'AGENTS.md', 'ANTIGRAVITY.md', '.github/copilot-instructions.md'];
+  const target = await makeTempRepo();
+  await step(target, 'init', '--runtime', 'claude,codex,copilot,antigravity');
+  // The block as it was before the Standards rule, recorded as that version
+  // left it: update sees an older kit block, not an edited one.
+  const manifest = await loadKitManifest();
+  const state = JSON.parse(await read(target, installStateRelativePath));
+  const current = {};
+  const earlier = {};
+  for (const adapter of adapters) {
+    const installed = await read(target, adapter);
+    const older = installed.replace(/ When `\.agents\/project\/index\.md` has a `Standards` table.*?in that index\)\./, '');
+    assert.notEqual(older, installed, adapter);
+    const around = (text) => `Own intro.\n\n${text}\n## Own rules  \n\n- Keep this line.\n`;
+    current[adapter] = around(installed);
+    earlier[adapter] = around(older);
+    await write(target, adapter, earlier[adapter]);
+    state.files[adapter].sha256 = recordedChecksumOf(manifest, adapter, 'adapter', earlier[adapter]);
+    // The text 0.26.0 shipped also stays recognizable without markers.
+    assert.ok(loadAdapterKitTexts().adapters[adapter].previous.some((item) => item.lastVersion === '0.26.0-project-delegates'), adapter);
+  }
+  await write(target, installStateRelativePath, `${JSON.stringify(state, null, 2)}\n`);
+  const before = await hashTree(target);
+  // The record of the init: the update replaces it and rollback spends it.
+  delete before[applyJournalRelativePath];
+
+  const plan = await buildUpdatePlan({ targetPath: target });
+  for (const adapter of adapters) {
+    const operation = operationOn(plan, adapter);
+    assert.deepEqual([operation.operation, operation.blockOnly, operation.blockEdited], ['overwrite_with_backup', true, undefined], adapter);
+  }
+  await step(target, 'update');
+  for (const adapter of adapters) assert.equal(await read(target, adapter), current[adapter], adapter);
+
+  await step(target, 'rollback');
+  const after = await hashTree(target);
+  for (const [file, hash] of Object.entries(before)) assert.equal(after[file], hash, `${file} after rollback`);
 });

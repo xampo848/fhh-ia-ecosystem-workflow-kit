@@ -152,7 +152,9 @@ No level, modifier, or user hurry removes these:
    `.agents/project/quality-gate.md` when present) and the instructions of the
    layers it touches (`.agents/project/backend.md`, `.agents/project/frontend.md`,
    and `.agents/project/stack.md` when present); `.agents/project/paths.json`
-   maps these names for projects with another layout. Nothing is skipped
+   maps these names for projects with another layout. When
+   `.agents/project/index.md` has a `Standards` table, read every layer and `Pattern` skill whose `Applies to` matches a file of the slice
+   (at N1, the pre-filter's limit); with no table, no match, or no row for a layer, judge the layer by what the slice touches. Nothing is skipped
    silently: if the kit default is missing, say `quality gate: not configured`
    in the trace; at N3 that is a stop, and a path the input requires that is
    missing is always a hard stop.
