@@ -174,17 +174,24 @@ for each valid row of the `Delegates` table of `.agents/project/index.md`
 with the `claude` runtime, the wrapper `.claude/skills/<name>/SKILL.md` of each
 valid `Skills` row that can have one
 ([Extending the workflow](extending-the-workflow.md#three-extension-levels)). A
-repository with the `claude` runtime that already has such rows gets
+valid `Standards` row gives `.claude/rules/workflow-kit/<source>.md` with
+`claude`; with `copilot`, the `applyTo` of
+`.github/instructions/<layer>.instructions.md`, or
+`.github/instructions/standard-<source>.instructions.md` for a `Pattern` skill.
+Without its row, the Copilot copy of a layer stays with its last `applyTo`,
+because then the front matter of that file decides: edit `applyTo` there, or
+delete the file. The copy of `stack` is no longer updated without a row, so
+delete it. A repository with the `claude` runtime that already has such rows gets
 `project/generated-out-of-date` for each wrapper until its first `update` with
 a version that generates them.
 
 | Code | Meaning | Action |
 | --- | --- | --- |
 | `project/delegate-invalid` | a `Delegates` row breaks the format (the message names its line and the reasons), or the `Delegates` table cannot be read. `update` skips that row and writes or deletes none of its files; with an unreadable table, or a row whose slug is not valid (the file names come from it), it deletes no project delegate file until that is fixed, and the message says so | fix the row (or the table), then run `workflow-kit update` |
-| `project/generated-out-of-date` | the adapter or wrapper of a valid row is missing, or it is recorded, unedited, and `update` would rewrite it because the row or the model profile changed | run `workflow-kit update` (a dry run) to see the change, then add `--apply --yes` |
+| `project/generated-out-of-date` | the adapter, wrapper, or rule file of a valid row is missing, or it is recorded, unedited, and `update` would rewrite it because the row or the model profile changed (the Copilot copy of a layer with a `Standards` row: also when it was edited) | run `workflow-kit update` (a dry run) to see the change, then add `--apply --yes` |
 | `project/skill-invalid` | a `Skills` row of `.agents/project/index.md` breaks the catalog format (the message names its line and the reasons: missing file, kit skill name, class, or path), or the `Skills` table cannot be read | fix the row or its file; agents reach a project skill only through a valid row |
 | `project/skill-unregistered` | a `SKILL.md` under `.agents/project/skills/` has no row in the `Skills` table, so no agent is routed to it | register it (the `add-project-pattern` skill writes the row) or delete the file |
-| `project/standard-invalid` | a `Standards` row of `.agents/project/index.md` breaks the catalog format (the message names its line and the reasons: cells, source, missing file, repeated source, or globs), or the `Standards` table cannot be read. The row (or the whole table) is ignored; the other tables are not affected | fix the row or the table; the format is in `.agents/kit-boundary.md`, "Project catalog format" |
+| `project/standard-invalid` | a `Standards` row of `.agents/project/index.md` breaks the catalog format (the message names its line and the reasons: cells, source, missing file, repeated source, or globs), or the `Standards` table cannot be read. The row (or the whole table) is ignored; the other tables are not affected | fix the row or the table; the rules of a row and of a glob are in `.agents/skills/00-router/workflow-router/reference/project-overlay.md`, "Standards" |
 | `project/standard-unmatched` | a glob of a valid `Standards` row matches no file. `doctor` does not follow symbolic links, skips `.git/` and `node_modules/`, and reports nothing it could not resolve within 20,000 entries or because of a folder it cannot read | fix the glob (it matches the whole path from the repository root, and letter case counts), or leave it if its files do not exist yet |
 | `project/extension-undeclared` | an `Extensions` row names a point the kit manifest does not declare, so the row is ignored and its file is never read | use a declared point (`instructions`, `quality-gate`, `workflow-router`), or shadow the skill |
 | `project/gate-weakening` | a line of `.agents/project/routing.md` or `.agents/project/quality-gate.md` reads as relaxing a kit gate ("skip the authorization gate", "tests are not required") | reword or remove it: project rules may tighten kit rules, never relax them, and the kit rule still applies. The check matches wording (English and Spanish) and can be wrong |

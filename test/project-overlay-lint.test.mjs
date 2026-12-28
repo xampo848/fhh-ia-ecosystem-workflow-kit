@@ -181,6 +181,8 @@ test('an overlay with a registered skill, declared extensions, matching standard
 // PRD path-bound-standards 2.5: AC-3, AC-4, AC-5.
 test('AC-3: an invalid Standards row is a project/standard-invalid warning with its line and every reason, and a plan note; neither command fails', async () => {
   const target = await install();
+  // Not the template: a valid row over the template has a note of its own.
+  await write(target, `${projectRoot}/backend.md`, '# Backend\n');
   await write(target, indexPath, indexText({ standards: ['| backend | .agents/** |', '| missing | /src/** |', '| frontend |'] }));
 
   const result = await runDoctor({ targetPath: target });

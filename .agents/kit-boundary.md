@@ -24,7 +24,7 @@ project does not carry that validator.
   `.github/copilot/settings.json`. The kit adds `ignore_entries` lines and two
   plugin keys, and removes those keys (with a backup) only while they hold the
   kit's values, when plugin mode ends or a runtime leaves a plugin install.
-- **Shared folders** (manifest `shared`): `.claude/agents/`, `.claude/skills/`,
+- **Shared folders** (manifest `shared`): `.claude/agents/`, `.claude/rules/`, `.claude/skills/`,
   `.github/agents/`, `.github/instructions/`, `.codex/agents/`. The kit owns
   only the files it ships or recorded in install state; any other file is the
   project's, and no command writes, moves, deletes, or reports it. On a name

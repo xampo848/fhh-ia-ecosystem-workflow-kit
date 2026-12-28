@@ -41,15 +41,16 @@ test('the package manifest classifies each path by its most specific entry', asy
   assert.equal(isProjectPath(manifest, '.agents/skills/x/SKILL.md'), false);
 });
 
-// Shared folders AC-1: the manifest marks the five runtime folders shared, and
+// Shared folders AC-1: the manifest marks the six runtime folders shared, and
 // the most specific entry decides, so the adapter inside .github/instructions/
 // is not shared.
-test('AC-1: the package manifest marks exactly the five runtime folders shared', async () => {
+test('AC-1: the package manifest marks exactly the six runtime folders shared', async () => {
   const manifest = await loadKitManifest();
 
-  assert.deepEqual(sharedFolders(manifest), ['.github/instructions/', '.github/agents/', '.claude/agents/', '.claude/skills/', '.codex/agents/']);
+  assert.deepEqual(sharedFolders(manifest), ['.github/instructions/', '.github/agents/', '.claude/agents/', '.claude/rules/', '.claude/skills/', '.codex/agents/']);
   const cases = [
     ['.claude/agents/x.md', true],
+    ['.claude/rules/workflow-kit/x.md', true],
     ['.github/instructions/ai-workflow.instructions.md', false],
     ['.codex/README.md', false],
     ['.agents/skills/x/SKILL.md', false]

@@ -10,14 +10,18 @@ import { updateAdvice } from './plugin-mode.mjs';
 
 export const projectInstructionNames = ['quality-gate', 'backend', 'frontend'];
 export const projectInstructionTemplateMarker = '<!-- workflow-kit:project-instructions:template -->';
-// Frontmatter used when a project has no Copilot file yet. Layers without a
-// default get no generated copy until the project declares its own glob.
+// Frontmatter used when a project has no Copilot file yet. The globs of a
+// layer come from its Standards row in the project index; without a row, from
+// the front matter of its Copilot file. A layer with neither gets no copy.
 const defaultFrontmatter = { 'quality-gate': 'applyTo: "**"' };
 
 export const neutralInstructionPath = (name) => `.agents/project/${name}.md`;
 export const copilotWrapperPath = (name) => `.github/instructions/${name}.instructions.md`;
 // The kit default quality gate; the project file only adds to it.
 export const kitQualityGatePath = '.agents/delegation/quality-gate.md';
+
+// The front matter Copilot reads: every glob in one quoted string.
+export const applyToFrontmatter = (globs) => `applyTo: "${globs.join(',')}"`;
 
 const generatedNote = (name) => (name === 'quality-gate'
   ? `<!-- Generated from ${kitQualityGatePath} and ${neutralInstructionPath(name)} by workflow-kit. Edit the project file, not this one. -->`
@@ -63,9 +67,9 @@ async function readOptional(file) {
 //   the neutral file because no neutral file exists yet;
 // - frontmatter: the Copilot frontmatter (applyTo) to keep on the generated copy;
 // - kitDefault: the installed kit default (quality gate only).
-export async function inspectProjectInstructions({ targetPath }) {
+export async function inspectProjectInstructions({ targetPath, names = projectInstructionNames }) {
   const result = {};
-  for (const name of projectInstructionNames) {
+  for (const name of names) {
     const kitDefault = name === 'quality-gate' ? await readOptional(path.join(targetPath, kitQualityGatePath)) : null;
     const neutral = await readOptional(path.join(targetPath, neutralInstructionPath(name)));
     const wrapper = await readOptional(path.join(targetPath, copilotWrapperPath(name)));
@@ -83,15 +87,20 @@ export async function inspectProjectInstructions({ targetPath }) {
 
 // Wrapper operations for runtimes that need one. `neutralContents` holds the
 // content each neutral file will have after the plan is applied, and
-// `kitQualityGate` the kit default quality gate after it.
-export function planCopilotWrappers({ targetPath, inspection, neutralContents, kitQualityGate = null, backupMode }) {
+// `kitQualityGate` the kit default quality gate after it. `standards` are the
+// valid Standards rows: the globs of a layer row win over the front matter of
+// the Copilot file, and a layer outside projectInstructionNames (stack) has a
+// copy only with a row.
+export function planCopilotWrappers({ targetPath, inspection, neutralContents, kitQualityGate = null, backupMode, standards = [] }) {
+  const layerGlobs = new Map(standards.filter((row) => row.kind === 'layer').map((row) => [row.source, row.globs]));
   const operations = [];
-  for (const name of projectInstructionNames) {
+  for (const name of new Set([...projectInstructionNames, ...layerGlobs.keys()])) {
     const body = wrapperBody(name, neutralContents[name], kitQualityGate);
     const state = inspection[name];
+    const frontmatter = layerGlobs.has(name) ? applyToFrontmatter(layerGlobs.get(name)) : state.frontmatter;
     // A template placeholder or a layer without a glob is not worth a wrapper.
-    if (!body || !state.frontmatter) continue;
-    const content = renderCopilotWrapper(name, body, state.frontmatter);
+    if (!body || !frontmatter) continue;
+    const content = renderCopilotWrapper(name, body, frontmatter);
     const relativePath = copilotWrapperPath(name);
     const base = { relativePath, targetFile: path.join(targetPath, relativePath), sourcePath: null, content };
     if (state.wrapper === null) operations.push({ ...base, operation: 'create' });

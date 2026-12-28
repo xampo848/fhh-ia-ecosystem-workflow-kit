@@ -48,6 +48,7 @@
     { "path": ".github/instructions/", "class": "derived", "generated": true, "shared": true },
     { "path": ".github/agents/", "class": "derived", "shared": true },
     { "path": ".claude/agents/", "class": "derived", "shared": true },
+    { "path": ".claude/rules/", "class": "derived", "generated": true, "shared": true },
     { "path": ".claude/skills/", "class": "derived", "shared": true },
     { "path": ".codex/agents/", "class": "derived", "shared": true },
     { "path": ".codex/README.md", "class": "kit" },

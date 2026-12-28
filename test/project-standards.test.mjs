@@ -100,6 +100,20 @@ test('AC-3, rule 4: a source on two rows makes both rows invalid, and the other 
   assert.deepEqual(catalog.problems, [12, 14].map((row) => ({ table: 'Standards', row, name: 'backend', reason })));
 });
 
+test('AC-3, rule 4: a row with the wrong number of cells still counts as a row of its source', async () => {
+  const catalog = await read(indexOf({ standards: ['| backend | a/** | extra |', '| backend | b/** |'] }));
+  assert.deepEqual(catalog.standards, []);
+  assert.ok(catalog.problems.some((problem) => problem.row === 13 && problem.reason === 'standard backend is declared on more than one row (lines 12, 13); keep one.'), JSON.stringify(catalog.problems));
+});
+
+test('AC-3, rule 2: a skill name on two Skills rows is no source, since the row would not say which file applies', async () => {
+  const catalog = await read(indexOf({ skills: [patternRow, patternRow], standards: ['| money-rules | a/** |'] }));
+  assert.deepEqual(catalog.standards, []);
+  const reasons = catalog.problems.filter((problem) => problem.table === 'Standards').map((problem) => problem.reason);
+  assert.equal(reasons.length, 1);
+  assert.match(reasons[0], /^standard money-rules names a skill declared on more than one Skills row \(lines \d+, \d+\); keep one\.$/);
+});
+
 test('AC-3, rule 5: the globs of a cell, with or without backticks, and the reason of each invalid one', () => {
   assert.deepEqual(parseStandardGlobs('`app/**/*.rb`,lib/** ,  `**`'), { globs: ['app/**/*.rb', 'lib/**', '**'], problems: [] });
   assert.deepEqual(parseStandardGlobs(globsOf(20).join(', ')), { globs: globsOf(20), problems: [] }, 'exactly 20 globs');
@@ -120,8 +134,11 @@ test('AC-3, rule 5: the globs of a cell, with or without backticks, and the reas
     ['`a', characters],
     ['/a', 'which starts with / or ./'],
     ['./a', 'which starts with / or ./'],
-    ['../a', 'which has a .. segment'],
-    ['a/../b', 'which has a .. segment'],
+    ['../a', 'which has a . or .. segment'],
+    ['a/../b', 'which has a . or .. segment'],
+    ['a/./b', 'which has a . or .. segment'],
+    ['a/.', 'which has a . or .. segment'],
+    ['.', 'which has a . or .. segment'],
     ['a//b', 'which has an empty segment'],
     ['a/', 'which has an empty segment'],
     ['a**', 'where ** is not a whole segment'],

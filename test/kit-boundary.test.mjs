@@ -51,7 +51,8 @@ test('AC-7: a shared folder the shared-folders rule does not name fails the chec
   const cases = [
     { name: 'omitted', change: (content) => content.replace(', `.codex/agents/`', ''), folders: ['.codex/agents/'] },
     { name: 'named only outside the rule', change: (content) => content.replace(', `.codex/agents/`', '') + '\nSee `.codex/agents/`.\n', folders: ['.codex/agents/'] },
-    { name: 'no rule at all', change: (content) => content.replace('- **Shared folders**', '- **Runtime folders**'), folders: ['.github/instructions/', '.github/agents/', '.claude/agents/', '.claude/skills/', '.codex/agents/'] }
+    { name: 'no rule at all', change: (content) => content.replace('- **Shared folders**', '- **Runtime folders**'), folders: ['.github/instructions/', '.github/agents/', '.claude/agents/', '.claude/rules/', '.claude/skills/', '.codex/agents/'] },
+    { name: 'path-bound-standards AC-12: the rules folder omitted', change: (content) => content.replace('`.claude/rules/`, ', ''), folders: ['.claude/rules/'] }
   ];
   for (const { name, change, folders } of cases) {
     const dir = await fixture();
