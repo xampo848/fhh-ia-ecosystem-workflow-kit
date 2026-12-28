@@ -36,9 +36,10 @@ without the table gets no new file and no new warning.
   `.github/instructions/stack.instructions.md` alone, with a note; `init`
   overwrites it with a backup, like any name clash in a shared folder.
 - The Copilot copy of `stack` is created only with a valid row. After that,
-  `update`, a mode switch and a change of runtimes treat it like the copy of
-  `backend`, even when its row is invalid or removed; without a valid row its
-  text is no longer updated.
+  while the copy exists, `update`, a mode switch and a change of runtimes treat
+  it like the copy of `backend`, even when its row is invalid or removed;
+  without a valid row its text is no longer updated and a deleted copy is not
+  created again.
 - `.claude/rules/` is now a shared folder: the kit owns there only the files
   it recorded, and your own rules are never written, deleted or reported.
 - `doctor` has two new warnings: `project/standard-invalid` for a row that
@@ -58,7 +59,8 @@ without the table gets no new file and no new warning.
   that an agent follows the pointer. Removing a layer row leaves the Copilot
   copy with its last `applyTo`; edit it there or delete the file.
 - Kit texts: `instructions.md` and the adapters (the N1 rule),
-  `implement-change`, `project-overlay.md`, `kit-boundary.md`, and the
+  `implement-change`, `workflow-router` (its `SKILL.md`, `route-gates.md` and
+  `project-overlay.md`), `kit-boundary.md`, and the
   `backend.md` and `frontend.md` templates, which name the table (an installed
   copy of those two is yours and does not change).
 - Kit CI: `actions/setup-node` goes from 7.1.0 to 7.2.0.

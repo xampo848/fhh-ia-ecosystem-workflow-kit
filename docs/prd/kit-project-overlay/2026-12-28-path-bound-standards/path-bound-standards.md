@@ -493,17 +493,33 @@ _(Vacío = PRD listo para implementar)_
 
 ## 10. Evidencia de Implementación
 
-**Estado**: No iniciada
+**Estado**: Cerrada
 
 | Campo | Evidencia durable |
 | --- | --- |
-| Cambios entregados | |
-| Criterios de aceptación | |
-| Validaciones ejecutadas | |
-| Calidad y QA | |
-| Referencia de cambio | |
-| Riesgos o waivers | |
-| Checks reutilizados | |
-| Iteraciones y causa | |
-| Modo de ejecución | |
-| Fecha de cierre | |
+| Cambios entregados | F1: tabla `Standards` en `src/migration.mjs`, lector y globs en `src/project-catalog.mjs`, avisos en `src/project-overlay-lint.mjs`, notas del plan en `src/planner.mjs`. F2: `.claude/rules/` compartida en el manifiesto; punteros de Claude Code y de Copilot y su ciclo de vida en `src/planner.mjs`, `src/project-catalog.mjs` y `src/doctor.mjs`; `applyTo` desde la fila y copia de `stack` en `src/project-instructions.mjs`. F3: regla N1 en `.agents/instructions.md` y los cuatro adapters, `implement-change`, `workflow-router`, plantillas de capa; versión `0.27.0-path-bound-standards`, `CHANGELOG.md`, `README.md`, `docs/quickstart.md`, `docs/versioning.md`. Fuera del PRD, en la misma release: `actions/setup-node` 7.2.0 en `ci.yml` (el PR de Dependabot no podía unirse sin subir versión) |
+| Criterios de aceptación | AC-1 a AC-18: COMPLETE. Tests en `test/project-standards.test.mjs`, `test/project-standard-rules.test.mjs`, `test/project-overlay-lint.test.mjs`, `test/project-instructions.test.mjs`, `test/kit-boundary.test.mjs`, `test/kit-manifest.test.mjs`, `test/shared-runtime-folders.test.mjs`, `test/level-prefilter-router.test.mjs` y el fixture de modo repo. AC-15 y AC-16 son contratos de texto |
+| Validaciones ejecutadas | `node --test test/*.test.mjs` sobre una copia del commit de reparaciones 1: 1089 de 1089 PASS; sobre `35e40f7`: 1090 de 1091, con un fallo de `test/apply-recovery.test.mjs` (dos `apply` simultáneos) mientras otro proceso corría el CLI en la misma máquina; ese archivo, que la rama no toca, pasó 30 de 30 tres veces seguidas en solitario. CI del PR: las tres versiones de Node. `npm run check`, `check:workflow`, `check:docs`, `check:release`, `check:legal`: PASS. Fixture de modo repo regenerado en cada commit: su diff tiene solo hashes de los textos tocados |
+| Calidad y QA | QA con contexto fresco: F1 (`ready_to_close: yes`, 5 hallazgos bajos reparados), F2 (`no`: 1 medio y 1 bajo, reparados), revisión final de la rama (`no`: 2 medios y 5 bajos, reparados), reentrada acotada (`ready_to_close: yes`, 2 bajos de changelog reparados). Sin regresión para un repo sin tabla: planes y archivos idénticos a `main` en 4 formas de repo, 2 modos y 3 comandos |
+| Referencia de cambio | Rama `feat/path-bound-standards`: `083eb93` (F1), `bde989f` (F2), `60a58a8` (F3), `82b7e7f` y `35e40f7` (reparaciones) |
+| Riesgos o waivers | Sin waivers. No verificado en un runtime real: que un agente siga el puntero, las lecturas de N1, N2 y N3 (UC-6, UC-7) y que un subagente reciba las reglas por ruta. AC-17 se prueba simulando el bloque anterior del kit, no con una instalación real de `0.26.0` |
+| Checks reutilizados | Ninguno |
+| Iteraciones y causa | Reparación de F1: `hueco del PRD` (segmento `.` en un glob, nombre de skill repetido, AC-3 contradecía la regla 2). Reparaciones 1 y 2: `error de implementación` (retiro con fila inválida; copia de `stack` en cambio de modo; textos de N1 sin actualizar fuera del pre-filtro) y `hueco del PRD` (archivo propio en la ruta de la copia de `stack`) |
+| Modo de ejecución | autonomous |
+| Fecha de cierre | 2026-12-28 |
+
+### Comportamiento entregado que el PRD no describía
+
+- Un `stack.instructions.md` propio (sin la nota de generado): `update` no genera la copia y lo dice en una nota; `init` lo sobrescribe con backup.
+- Mientras la tabla tenga una fila inválida o no se pueda leer, no se retira ningún puntero; es más amplio que "una fila inválida no retira nada".
+- La copia de `stack` ya creada comparte el destino de la copia de `backend` en `update`, cambio de modo y cambio de runtimes; sin fila válida deja de actualizarse y no se vuelve a crear.
+- En N2 y N3 una capa sin fila se sigue leyendo a criterio, además de las fuentes que coinciden.
+- `doctor` no avisa de los globs que quedan sin resolver al llegar a 20.000 entradas o a una carpeta ilegible.
+
+### Resumen del Ledger de Hallazgos
+
+Ningún hallazgo `critical` ni `high`. Medios: 3, todos `repaired` (copia propia de `stack` sobrescrita; copia de `stack` borrada en cambio de modo; pasos de `level-n1.md` sin la lectura de `Standards`). Bajos: 13, todos `repaired`.
+
+### Pendiente del mantenedor
+
+Tag `v0.27.0-path-bound-standards`, publicación de la rama `plugin`, el hash del merge en `docs/versioning.md` y la prueba en runtimes reales.
