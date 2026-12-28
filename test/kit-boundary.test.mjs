@@ -223,6 +223,21 @@ test('AC-11: the source validator reads the Delegates rows through the project c
   ]);
 });
 
+test('AC-1, AC-3 (path-bound-standards): the source validator reads the Standards rows through the project catalog', async () => {
+  const dir = await fixture();
+  const indexPath = '.agents/project/index.md';
+  await write(dir, '.agents/project/skills/api-pagination/SKILL.md', '---\nname: api-pagination\n---\n');
+  const standards = (rows) => ['## Standards', '', '| Source | Applies to |', '| --- | --- |', ...rows, ''];
+  const validRow = '| api-pagination | `app/**/*.rb`, `lib/**` |';
+  await write(dir, indexPath, [...skillsTable([patternRow]), ...standards([validRow])].join('\n'));
+  assert.equal(await failuresFor(dir), '', 'a valid Standards row passes');
+
+  await write(dir, indexPath, [...skillsTable([patternRow]), ...standards([validRow, '| missing | a/** |'])].join('\n'));
+  assert.deepEqual((await validateKitBoundary({ root: dir })).failures, [
+    `${indexPath}: standard missing is not a layer (backend, frontend, or stack) and has no row in the Skills table.`
+  ]);
+});
+
 test('a malformed Skills table is one table problem, and a runbook row that already fails does not list its body', async () => {
   const dir = await fixture();
   const indexPath = '.agents/project/index.md';

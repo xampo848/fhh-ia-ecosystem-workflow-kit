@@ -36,6 +36,12 @@ const userOwnedPaths = new Set([gitignorePath, ...Object.values(pluginSettingsPa
 // Operations that leave the file as it is on disk.
 const nonWritingOperations = new Set(['skip_unmanaged', 'skip_modified', 'unchanged', 'adopt_existing']);
 
+// The text a plan writes at a path, or undefined.
+const plannedContentOf = (operations) => (relativePath) => {
+  const planned = operations.find((item) => item.relativePath === relativePath);
+  return planned && !nonWritingOperations.has(planned.operation) && planned.operation !== 'delete_with_backup' ? planned.content : undefined;
+};
+
 const backupModes = new Set(['required', 'none']);
 
 function normalizeBackupMode(value = 'required') {
@@ -437,6 +443,8 @@ async function planInstall(options = {}) {
   const kitQualityGate = pluginMode ? await packageKitQualityGate() : undefined;
   operations.push(...projectInstructionWrapperOperations({ targetPath, runtimes, operations, instructionInspection, backupMode, kitQualityGate }));
   operations.push(...await buildStackPackOperations({ targetPath, stackPack, previousFiles }));
+  // After the stack pack: a stack row names the file it writes.
+  notices.push(...await projectStandardNotices({ targetPath, operations }));
   if (pluginMode) operations.push(...await planPluginSettings({ targetPath, runtimes }));
   await finalizeOperations({ targetPath, manifest, operations });
 
@@ -581,6 +589,9 @@ async function planUpdate(options = {}) {
   const kitQualityGate = pluginMode ? await packageKitQualityGate() : undefined;
   operations.push(...projectInstructionWrapperOperations({ targetPath, runtimes, operations, instructionInspection, backupMode, kitQualityGate }));
   operations.push(...await buildStackPackOperations({ targetPath, stackPack, previousFiles }));
+  // After a layout migration, whose operations carry the index rows it moves,
+  // and the stack pack, whose file a stack row names.
+  const standardNotices = await projectStandardNotices({ targetPath, operations });
   if (pluginMode) operations.push(...await planPluginSettings({ targetPath, runtimes }));
   if (settingsCleanup.length > 0) operations.push(...await planPluginSettingsRemoval({ targetPath, runtimes: settingsCleanup }));
   const untracked = leavingPlugin ? await planKitLocationCleanup({ targetPath, manifest, operations }) : [];
@@ -648,7 +659,7 @@ async function planUpdate(options = {}) {
     // The TUI names a switch, not the layout migration, as the block it does not list.
     modeSwitch: Boolean(switchTo),
     migrations,
-    notices: [...ignore.notices, ...delegates.notices, ...wrappers.notices],
+    notices: [...ignore.notices, ...delegates.notices, ...wrappers.notices, ...standardNotices],
     nextInstallState,
     toolkitVersion: options.toolkitVersion ?? null,
     previousToolkitVersion: existingState?.toolkitVersion ?? null,
@@ -1539,10 +1550,7 @@ export async function projectDelegateOperations({ targetPath, manifest, runtimes
   });
   const keptPaths = new Set(pluginMode ? [] : recorded.filter((relativePath) => !runtimes.includes(delegateAdapterOf(relativePath).runtime)));
   const keepAllRecorded = () => recorded.forEach((relativePath) => keptPaths.add(relativePath));
-  const plannedContent = (relativePath) => {
-    const planned = operations.find((item) => item.relativePath === relativePath);
-    return planned && !nonWritingOperations.has(planned.operation) && planned.operation !== 'delete_with_backup' ? planned.content : undefined;
-  };
+  const plannedContent = plannedContentOf(operations);
   const { catalog: projectCatalog, unreadable } = await loadProjectCatalog({ targetPath, kitDelegateSlugs, kitSkillNames: await loadKitSkillNames(), plannedContent });
   if (unreadable) {
     keepAllRecorded();
@@ -1572,6 +1580,19 @@ export async function projectDelegateOperations({ targetPath, manifest, runtimes
   await assertPathShapes(targetPath, files.map((file) => file.relativePath));
   const planned = await planTemplateFiles({ targetPath, files, manifest, mode, previousFiles, backupMode, recordsWholeFiles, catalog, modelProfiles, migratedInstructions: {}, pluginMode });
   return { operations: planned, notices, keptPaths, recordedPaths: recorded };
+}
+
+// The plan notes of the Standards table (PRD path-bound-standards 2.2): one per
+// invalid row, or the problem of a table that cannot be read. An unreadable
+// index is already the delegates' note.
+async function projectStandardNotices({ targetPath, operations }) {
+  const { catalog: projectCatalog } = await loadProjectCatalog({ targetPath, kitDelegateSlugs: new Set(), kitSkillNames: await loadKitSkillNames(), plannedContent: plannedContentOf(operations) });
+  const problems = (projectCatalog?.problems ?? []).filter((problem) => problem.table === 'Standards');
+  const rows = new Map();
+  for (const problem of problems) rows.set(problem.row, [...(rows.get(problem.row) ?? []), problem.reason]);
+  return [...rows].map(([line, reasons]) => (line === null
+    ? `${reasons.join(' ')} No project standard is read until the table is fixed.`
+    : `${projectIndexPath}, Standards row on line ${line}: ${reasons.join(' ')} Nothing of this row is written or deleted.`));
 }
 
 // Project skill wrappers (PRD shared-runtime-folders 2.5, decisions 20 and
@@ -1616,10 +1637,7 @@ export async function projectSkillWrapperOperations({ targetPath, manifest, runt
   const keepAllRecorded = () => recorded.forEach((relativePath) => keptPaths.add(relativePath));
   const noting = runtimes.includes('claude') || recorded.length > 0;
   const notes = (texts) => (noting ? texts : []);
-  const plannedContent = (relativePath) => {
-    const planned = operations.find((item) => item.relativePath === relativePath);
-    return planned && !nonWritingOperations.has(planned.operation) && planned.operation !== 'delete_with_backup' ? planned.content : undefined;
-  };
+  const plannedContent = plannedContentOf(operations);
   const kitDelegateSlugs = new Set(catalog.agents.map((agent) => agent.slug));
   const { catalog: projectCatalog, unreadable } = await loadProjectCatalog({ targetPath, kitDelegateSlugs, kitSkillNames, plannedContent });
   const result = (planned, texts) => ({ operations: planned, notices: notes(texts), keptPaths, recordedPaths: recorded });
