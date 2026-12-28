@@ -1,9 +1,11 @@
-// The one reader of the Skills and Delegates rows of the project index
-// (PRD shared-runtime-folders 2.1 and 2.4): the source validator, the planner
+// The one reader of the Skills, Delegates and Standards rows of the project
+// index (PRD shared-runtime-folders 2.1 and 2.4, PRD path-bound-standards 2.1
+// and 2.2): the source validator, the planner
 // and doctor all take a valid row from here, and every invalid row comes back
 // as a problem that names its table, its line and the reason. It also renders
 // the Claude Code wrapper of a valid Skills row (2.5) and says which valid row
-// gets none (decision 21).
+// gets none (decision 21), and the same for the pointers of a Standards row
+// (PRD path-bound-standards 2.3).
 //
 // Import cycle: planner -> project-catalog -> migration -> planner. No binding
 // imported here is used while this module is evaluated (delegatesColumns is
@@ -14,9 +16,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import './planner.mjs';
-import { delegatesColumns, projectIndexPath, projectIndexTable, unquote } from './migration.mjs';
+import { delegatesColumns, projectIndexPath, projectIndexTable, standardsColumns, unquote } from './migration.mjs';
 import { escapeQuoted, modelTiers, projectGeneratedMarker, projectRowText } from './model-profiles.mjs';
 import { kitRootSkill, kitRootSkillName, pluginName, pluginPathRule } from './plugin-mode.mjs';
+import { applyToFrontmatter, copilotWrapperPath, neutralInstructionPath, projectInstructionTemplateMarker } from './project-instructions.mjs';
 
 export { delegatesColumns };
 
@@ -31,8 +34,14 @@ const writesValues = ['Yes', 'No'];
 const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const slugMaxLength = 40;
 const skillNameMaxLength = 64;
+// The sources of a Standards row that are not a skill.
+export const standardLayers = ['backend', 'frontend', 'stack'];
+const standardGlobLimit = 20;
+const anySegments = '**';
 const runbookRulesPath = '.agents/skills/00-router/workflow-router/reference/project-overlay.md';
 
+// Whether a skill name can name a generated file or its folder.
+const isFileName = (name) => slugPattern.test(name) && name.length <= skillNameMaxLength;
 const shown = (value) => (value === '' ? '(empty)' : value);
 // "A, B, or C" (two values: "A or B").
 const choices = (values) => (values.length < 3 ? values.join(' or ') : `${values.slice(0, -1).join(', ')}, or ${values.at(-1)}`);
@@ -135,15 +144,132 @@ function readDelegates(indexText, { kitDelegateSlugs, skills, columns }) {
   return { delegates, problems };
 }
 
-// The valid rows of the Skills and Delegates tables and one problem per
-// broken rule. `fileExists(relativePath)` answers for a skill file.
+// Why a glob is outside the neutral syntax (PRD path-bound-standards 2.2, rule
+// 5), or null. The characters also keep it safe inside a front matter.
+function globProblem(glob) {
+  if (!/^[A-Za-z0-9_./*-]+$/.test(glob)) return 'which has a character other than letters, digits, _, -, ., /, and *';
+  if (glob.startsWith('/') || glob.startsWith('./')) return 'which starts with / or ./';
+  const segments = glob.split('/');
+  if (segments.includes('..') || segments.includes('.')) return 'which has a . or .. segment';
+  if (segments.includes('')) return 'which has an empty segment';
+  if (segments.some((segment) => segment.includes(anySegments) && segment !== anySegments)) return `where ${anySegments} is not a whole segment`;
+  return null;
+}
+
+// The globs of an Applies to cell: the valid ones and one problem per cause.
+export function parseStandardGlobs(cell) {
+  const items = cell.split(',').map(unquote);
+  const written = items.filter((item) => item !== '');
+  if (written.length === 0) return { globs: [], problems: ['has no glob in Applies to.'] };
+  const globs = [];
+  const problems = [];
+  if (written.length < items.length) problems.push('has an empty glob in Applies to; separate the globs with one comma.');
+  if (written.length > standardGlobLimit) problems.push(`has ${written.length} globs in Applies to; use at most ${standardGlobLimit}.`);
+  for (const glob of written) {
+    const problem = globProblem(glob);
+    if (problem === null) globs.push(glob);
+    else problems.push(`has the glob ${glob}, ${problem}; write it relative to the repository root, as in src/**/*.ts.`);
+  }
+  return { globs, problems };
+}
+
+// Whether `items` match `pattern`, where `wildcard` stands for zero or more
+// items. It only ever retries from the last wildcard, so many wildcards never
+// backtrack exponentially.
+function matchesWildcards(pattern, items, wildcard, matchesOne) {
+  let at = 0;
+  let item = 0;
+  let lastWildcard = -1;
+  let resume = 0;
+  while (item < items.length) {
+    if (at < pattern.length && pattern[at] === wildcard) {
+      lastWildcard = at;
+      resume = item;
+      at += 1;
+    } else if (at < pattern.length && matchesOne(pattern[at], items[item])) {
+      at += 1;
+      item += 1;
+    } else if (lastWildcard !== -1) {
+      at = lastWildcard + 1;
+      resume += 1;
+      item = resume;
+    } else return false;
+  }
+  while (pattern[at] === wildcard) at += 1;
+  return at === pattern.length;
+}
+
+// Whether a glob matches a whole "/" path relative to the repository root: *
+// is any text inside one segment, ** is zero or more segments, and letter case
+// counts.
+export function globMatches(glob, relativePath) {
+  const segmentMatches = (pattern, segment) => matchesWildcards(pattern, segment, '*', (a, b) => a === b);
+  return matchesWildcards(glob.split('/'), relativePath.split('/'), anySegments, segmentMatches);
+}
+
+// The kind and file of the source a Standards row names, or the reason it
+// names none. A layer wins over a skill of the same name.
+async function standardSource(source, { skills, fileExists }) {
+  const name = shown(source);
+  if (standardLayers.includes(source)) {
+    const layerPath = neutralInstructionPath(source);
+    return await fileExists(layerPath) ? { kind: 'layer', path: layerPath } : { reason: `standard ${name} points to missing ${layerPath}.` };
+  }
+  const notALayer = `standard ${name} is not a layer (${choices(standardLayers)})`;
+  if (!skills.readable) return { reason: `${notALayer}, and the Skills table cannot be read.` };
+  const named = skills.rows.filter((row) => row.name === source);
+  // Two rows of one name are two files: the row would not say which one applies.
+  if (named.length > 1) return { reason: `standard ${name} names a skill declared on more than one Skills row (lines ${named.map((row) => row.line).join(', ')}); keep one.` };
+  const pattern = named.find((row) => row.valid && row.class === patternClass);
+  if (pattern) return { kind: 'pattern', path: pattern.path };
+  const [skill] = named;
+  if (!skill) return { reason: `${notALayer} and has no row in the Skills table.` };
+  if (skill.class === runbookClass) return { reason: `standard ${name} is a Runbook; only a layer or a Pattern skill applies to paths.` };
+  if (skill.onlyMissingFile) return { reason: `standard ${name} points to missing ${skill.path}.` };
+  return { reason: `standard ${name} names a skill whose Skills row is not valid.` };
+}
+
+async function readStandards(indexText, { skills, fileExists }) {
+  const table = projectIndexTable(indexText, 'Standards');
+  if (table.problem) return { rows: [], problems: [tableProblem('Standards', table.problem)] };
+  const sourceLines = new Map();
+  for (const { line, cells } of table.rows) {
+    const source = unquote(cells[0]);
+    // A row with the wrong number of cells still names its source.
+    if (source !== '') sourceLines.set(source, [...(sourceLines.get(source) ?? []), line]);
+  }
+  const rows = [];
+  const problems = [];
+  for (const { line, cells } of table.rows) {
+    const source = unquote(cells[0]);
+    const name = shown(source);
+    if (cells.length !== standardsColumns.length) {
+      problems.push({ table: 'Standards', row: line, name, reason: `standard ${name} has ${cells.length} cells; the Standards table has ${standardsColumns.length} (${standardsColumns.join(', ')}).` });
+      continue;
+    }
+    const { reason, kind, path: sourcePath } = await standardSource(source, { skills, fileExists });
+    const reasons = reason ? [reason] : [];
+    const lines = sourceLines.get(source) ?? [];
+    if (lines.length > 1) reasons.push(`standard ${name} is declared on more than one row (lines ${lines.join(', ')}); keep one.`);
+    const parsed = parseStandardGlobs(cells[1]);
+    reasons.push(...parsed.problems.map((problem) => `standard ${name} ${problem}`));
+    if (reasons.length === 0) rows.push({ line, source, kind, path: sourcePath, globs: parsed.globs });
+    problems.push(...reasons.map((text) => ({ table: 'Standards', row: line, name, reason: text })));
+  }
+  return { rows, problems };
+}
+
+// The valid rows of the Skills, Delegates and Standards tables and one problem per
+// broken rule. `fileExists(relativePath)` answers for a skill or layer file.
 export async function readProjectCatalog(indexText, { kitSkillNames, kitDelegateSlugs, fileExists }) {
   const skills = await readSkills(indexText, { kitSkillNames, fileExists });
   const delegates = readDelegates(indexText, { kitDelegateSlugs, skills, columns: delegatesColumns });
+  const standards = await readStandards(indexText, { skills, fileExists });
   return {
     skills: skills.rows.filter((row) => row.valid).map(({ line, name, class: skillClass, trigger, path: skillPath }) => ({ line, name, class: skillClass, trigger, path: skillPath })),
     delegates: delegates.delegates,
-    problems: [...skills.problems, ...delegates.problems]
+    standards: standards.rows,
+    problems: [...skills.problems, ...delegates.problems, ...standards.problems]
   };
 }
 
@@ -181,7 +307,7 @@ export function projectSkillWrapperOf(relativePath) {
 // 21). `rows` are the valid rows of the table. The row stays valid either way.
 export function projectSkillWrapperProblem(row, rows) {
   const prefix = `project skill ${row.name} gets no Claude Code wrapper:`;
-  if (!slugPattern.test(row.name) || row.name.length > skillNameMaxLength) {
+  if (!isFileName(row.name)) {
     return `${prefix} its name is not a skill name (lowercase letters, digits, and single hyphens, at most ${skillNameMaxLength} characters).`;
   }
   const lines = rows.filter((other) => other.name === row.name).map((other) => other.line);
@@ -208,4 +334,44 @@ export function renderProjectSkillWrapper(row, { kitLocation }) {
   }
   const frontMatter = ['---', `name: "${escapeQuoted(row.name)}"`, `description: "${escapeQuoted(projectRowText(row.trigger))}"`, 'disable-model-invocation: true', '---'];
   return `${frontMatter.join('\n')}\n\n${paragraphs.join('\n\n')}\n`;
+}
+
+// The native rule files of a Standards row (PRD path-bound-standards 2.3): the
+// one place that names them. A layer has no pointer in Copilot but the copy of
+// its file. null when the source cannot name a file.
+export function projectStandardRulePath(runtime, { source, kind }) {
+  if (!isFileName(source)) return null;
+  if (runtime === 'claude') return `.claude/rules/workflow-kit/${source}.md`;
+  return kind === 'layer' ? copilotWrapperPath(source) : `.github/instructions/standard-${source}.instructions.md`;
+}
+
+// The runtime and source of a pointer path, or null for any other path (the
+// Copilot copy of a layer included).
+export function projectStandardRuleOf(relativePath) {
+  const claude = /^\.claude\/rules\/workflow-kit\/([^/]+)\.md$/.exec(relativePath);
+  if (claude) return { runtime: 'claude', source: claude[1] };
+  const copilot = /^\.github\/instructions\/standard-([^/]+)\.instructions\.md$/.exec(relativePath);
+  return copilot ? { runtime: 'copilot', source: copilot[1] } : null;
+}
+
+// Why a valid Standards row gets no generated file, or null when it gets one.
+// `content` is the text of its source file. The row stays valid either way.
+export function projectStandardRuleProblem({ source, kind, path: sourcePath }, content) {
+  const prefix = `standard ${source} gets no generated file:`;
+  if (!isFileName(source)) return `${prefix} its name is not a file name (lowercase letters, digits, and single hyphens, at most ${skillNameMaxLength} characters).`;
+  if (kind === 'layer' && content?.includes(projectInstructionTemplateMarker)) return `${prefix} ${sourcePath} is still the template; fill it in, then run workflow-kit update.`;
+  return null;
+}
+
+// The pointer of a Standards row. It names only the project path of the
+// source, so it is the same in repo and plugin mode. The glob syntax
+// (globProblem) keeps every glob safe inside the quotes.
+export function renderProjectStandardRule(runtime, { source, path: sourcePath, globs }) {
+  const scope = runtime === 'claude' ? ['paths:', ...globs.map((glob) => `  - "${glob}"`)].join('\n') : applyToFrontmatter(globs);
+  return [
+    `---\n${scope}\n---`,
+    `<!-- ${projectGeneratedMarker} -->`,
+    `Project standard \`${source}\`, from its \`Standards\` row in \`${projectIndexPath}\`.`,
+    `Before you change a file this rule applies to, read \`${sourcePath}\` and follow it. Change the standard there, never here.`
+  ].join('\n\n') + '\n';
 }

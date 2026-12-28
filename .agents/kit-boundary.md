@@ -24,7 +24,7 @@ project does not carry that validator.
   `.github/copilot/settings.json`. The kit adds `ignore_entries` lines and two
   plugin keys, and removes those keys (with a backup) only while they hold the
   kit's values, when plugin mode ends or a runtime leaves a plugin install.
-- **Shared folders** (manifest `shared`): `.claude/agents/`, `.claude/skills/`,
+- **Shared folders** (manifest `shared`): `.claude/agents/`, `.claude/rules/`, `.claude/skills/`,
   `.github/agents/`, `.github/instructions/`, `.codex/agents/`. The kit owns
   only the files it ships or recorded in install state; any other file is the
   project's, and no command writes, moves, deletes, or reports it. On a name
@@ -38,7 +38,7 @@ project does not carry that validator.
 
 | Path | Purpose |
 | --- | --- |
-| `.agents/project/index.md` | Project catalog: project skills, extensions, shadows, and delegates |
+| `.agents/project/index.md` | Project catalog: project skills, extensions, shadows, delegates, and standards |
 | `.agents/project/routing.md` | Project routing rules (the router's extension point) |
 | `.agents/project/skills/<name>/SKILL.md` | Project skills of class `Pattern` |
 | `.agents/project/skills/runbooks/<name>/SKILL.md` | Project skills of class `Runbook` (see Runbooks below) |
@@ -96,12 +96,12 @@ lock.
 
 ## Project catalog format
 
-`.agents/project/index.md` has up to four tables; each is optional. The
-`Class` column of `Skills` is `Pattern` or `Runbook`, and the folder of a
-runbook equals its name. A `Delegates` row makes a `Pattern` skill a project
-delegate (its slug is never a kit delegate's, `Writes` is `Yes` or `No`, `Tier`
-is `Grande`, `Mediano`, or `Liviano`); `workflow-kit update` (and `init`)
-generates its adapters (`.agents/skills/00-router/workflow-router/reference/project-overlay.md`):
+`.agents/project/index.md` has up to five optional tables. The `Class` column of
+`Skills` is `Pattern` or `Runbook`; a runbook's folder equals its name. A `Delegates`
+row makes a `Pattern` skill a project delegate (its slug is never a kit delegate's,
+`Writes` is `Yes` or `No`, `Tier` is `Grande`, `Mediano`, or `Liviano`); `workflow-kit update` (and `init`)
+generates its adapters. A `Standards` row (`| Source | Applies to |`) says which paths a layer file or a `Pattern`
+applies to. Rules and example: `.agents/skills/00-router/workflow-router/reference/project-overlay.md`.
 
 ```markdown
 ## Skills

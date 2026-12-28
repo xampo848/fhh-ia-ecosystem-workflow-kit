@@ -92,12 +92,12 @@ Escalation rules, applied before choosing the level reference:
    dependent slice with two or more listed hazards MUST run at N3.
 2. **Critical concerns.** A delta that touches a `criticalConcern`
    (`.agents/model-routing/README.md`) runs at N3 with all its gates.
-3. **Size.** If N1 needs 4+ exploratory reads, more than two production files, or
+3. **Size.** If N1 needs 4+ exploratory reads (the `Standards` table and its matching sources do not count), more than two production files, or
    cross-layer reasoning, stop and propose N2. If N2 Discovery shows the change
    is small, propose N1. Both are proposals the user confirms.
 
 Authorization: N1 needs a short "yes" to the one-line proposal
-(`N1 · surgical · <files>`), except with an approved PRD (Step 2). N2 and N3 need explicit route
+(`N1 · surgical · <files>`, plus `· standards: …` when a source matches), except with an approved PRD (Step 2). N2 and N3 need explicit route
 authorization; together with it, offer **supervised** (default: review pause
 between phases) or **autonomous** (`reference/modifiers.md`). "implementa este PRD" is that authorization; offering the execution mode is not a second confirmation: with no answer, run supervised.
 
@@ -152,7 +152,9 @@ No level, modifier, or user hurry removes these:
    `.agents/project/quality-gate.md` when present) and the instructions of the
    layers it touches (`.agents/project/backend.md`, `.agents/project/frontend.md`,
    and `.agents/project/stack.md` when present); `.agents/project/paths.json`
-   maps these names for projects with another layout. Nothing is skipped
+   maps these names for projects with another layout. When
+   `.agents/project/index.md` has a `Standards` table, read every layer and `Pattern` skill whose `Applies to` matches a file of the slice
+   (at N1, the pre-filter's limit); with no table, no match, or no row for a layer, judge the layer by what the slice touches. Nothing is skipped
    silently: if the kit default is missing, say `quality gate: not configured`
    in the trace; at N3 that is a stop, and a path the input requires that is
    missing is always a hard stop.

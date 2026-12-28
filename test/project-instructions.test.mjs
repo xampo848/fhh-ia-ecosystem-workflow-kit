@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { applyInstallPlan } from '../src/apply.mjs';
 import { runDoctor } from '../src/doctor.mjs';
 import { buildInstallPlan, buildUpdatePlan } from '../src/planner.mjs';
-import { projectInstructionDiagnostics, renderCopilotWrapper, splitWrapper } from '../src/project-instructions.mjs';
+import { inspectProjectInstructions, planCopilotWrappers, projectInstructionDiagnostics, renderCopilotWrapper, splitWrapper } from '../src/project-instructions.mjs';
 import { validateNeutralPaths } from '../scripts/validate-neutral-paths.mjs';
 import { makeTempRepo } from './helpers.mjs';
 
@@ -135,4 +135,26 @@ test('a multi-line applyTo list is kept verbatim when instructions are migrated'
   assert.match(wrapper, /Generated from \.agents\/project\/frontend\.md/);
   assert.ok(wrapper.endsWith(rules));
   assert.deepEqual(await projectInstructionDiagnostics({ targetPath: target, runtimes: ['copilot'] }), []);
+});
+
+// PRD path-bound-standards 2.3 (AC-8): a Standards row gives a layer its applyTo.
+test('the globs of a layer row win over the front matter of the Copilot file; without a row the front matter is kept and stack has no copy', async () => {
+  const target = await makeTempRepo();
+  await write(target, '.github/instructions/backend.instructions.md', renderCopilotWrapper('backend', '# Backend\n', 'applyTo: "backend/**"'));
+  const plan = async (standards) => {
+    const inspection = await inspectProjectInstructions({ targetPath: target, names: ['quality-gate', 'backend', 'frontend', 'stack'] });
+    const neutralContents = { 'quality-gate': null, backend: '# Backend\n', frontend: '# Frontend\n', stack: '# Stack\n' };
+    return planCopilotWrappers({ targetPath: target, inspection, neutralContents, standards }).map((item) => [item.operation, item.relativePath, splitWrapper(item.content).frontmatter]);
+  };
+  assert.deepEqual(await plan(undefined), [['unchanged', '.github/instructions/backend.instructions.md', 'applyTo: "backend/**"']]);
+  assert.deepEqual(await plan([
+    { source: 'backend', kind: 'layer', globs: ['app/**/*.rb', 'lib/**'] },
+    { source: 'frontend', kind: 'layer', globs: ['web/**'] },
+    { source: 'stack', kind: 'layer', globs: ['**'] },
+    { source: 'money-rules', kind: 'pattern', globs: ['x/**'] }
+  ]), [
+    ['overwrite_with_backup', '.github/instructions/backend.instructions.md', 'applyTo: "app/**/*.rb,lib/**"'],
+    ['create', '.github/instructions/frontend.instructions.md', 'applyTo: "web/**"'],
+    ['create', '.github/instructions/stack.instructions.md', 'applyTo: "**"']
+  ]);
 });

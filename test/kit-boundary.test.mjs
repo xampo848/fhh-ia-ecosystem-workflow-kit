@@ -51,7 +51,8 @@ test('AC-7: a shared folder the shared-folders rule does not name fails the chec
   const cases = [
     { name: 'omitted', change: (content) => content.replace(', `.codex/agents/`', ''), folders: ['.codex/agents/'] },
     { name: 'named only outside the rule', change: (content) => content.replace(', `.codex/agents/`', '') + '\nSee `.codex/agents/`.\n', folders: ['.codex/agents/'] },
-    { name: 'no rule at all', change: (content) => content.replace('- **Shared folders**', '- **Runtime folders**'), folders: ['.github/instructions/', '.github/agents/', '.claude/agents/', '.claude/skills/', '.codex/agents/'] }
+    { name: 'no rule at all', change: (content) => content.replace('- **Shared folders**', '- **Runtime folders**'), folders: ['.github/instructions/', '.github/agents/', '.claude/agents/', '.claude/rules/', '.claude/skills/', '.codex/agents/'] },
+    { name: 'path-bound-standards AC-12: the rules folder omitted', change: (content) => content.replace('`.claude/rules/`, ', ''), folders: ['.claude/rules/'] }
   ];
   for (const { name, change, folders } of cases) {
     const dir = await fixture();
@@ -220,6 +221,21 @@ test('AC-11: the source validator reads the Delegates rows through the project c
   assert.deepEqual(failures, [
     `${indexPath}: delegate capitana-alcance reuses the slug of a kit delegate; a project delegate adds to the kit roles and never replaces one (to change a kit role, shadow its skill).`,
     `${indexPath}: delegate capitana-alcance has Writes Maybe; use Yes or No.`
+  ]);
+});
+
+test('AC-1, AC-3 (path-bound-standards): the source validator reads the Standards rows through the project catalog', async () => {
+  const dir = await fixture();
+  const indexPath = '.agents/project/index.md';
+  await write(dir, '.agents/project/skills/api-pagination/SKILL.md', '---\nname: api-pagination\n---\n');
+  const standards = (rows) => ['## Standards', '', '| Source | Applies to |', '| --- | --- |', ...rows, ''];
+  const validRow = '| api-pagination | `app/**/*.rb`, `lib/**` |';
+  await write(dir, indexPath, [...skillsTable([patternRow]), ...standards([validRow])].join('\n'));
+  assert.equal(await failuresFor(dir), '', 'a valid Standards row passes');
+
+  await write(dir, indexPath, [...skillsTable([patternRow]), ...standards([validRow, '| missing | a/** |'])].join('\n'));
+  assert.deepEqual((await validateKitBoundary({ root: dir })).failures, [
+    `${indexPath}: standard missing is not a layer (backend, frontend, or stack) and has no row in the Skills table.`
   ]);
 });
 

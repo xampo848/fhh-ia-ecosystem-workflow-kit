@@ -1,10 +1,10 @@
 // Doctor lint of the project overlay (.agents/project/**): what a project
 // wrote there that no agent would notice is broken. Every finding is a
-// warning. The Skills rows come from the one reader (project-catalog.mjs);
+// warning. The Skills and Standards rows come from the one reader (project-catalog.mjs);
 // the Delegates rows stay with doctor's projectCatalogDiagnostics.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { loadProjectCatalog } from './project-catalog.mjs';
+import { globMatches, loadProjectCatalog } from './project-catalog.mjs';
 import { projectIndexPath, projectIndexTable, unquote } from './migration.mjs';
 import { neutralInstructionPath, projectInstructionTemplateMarker } from './project-instructions.mjs';
 
@@ -15,6 +15,8 @@ const layers = ['backend', 'frontend'];
 // places where a project rule can read as relaxing a kit gate.
 const gateFiles = ['.agents/project/routing.md', '.agents/project/quality-gate.md'];
 const quotedLineLimit = 80;
+const unwalkedDirectories = new Set(['.git', 'node_modules']);
+const walkedEntryLimit = 20000;
 
 const warning = (code, relativePath, message) => ({ code, path: relativePath, message, severity: 'warning' });
 // "A, B, or C" (two values: "A or B").
@@ -29,16 +31,61 @@ async function readOptional(file) {
   }
 }
 
-async function skillInvalidDiagnostics({ targetPath, kitSkillNames }) {
-  const { catalog } = await loadProjectCatalog({ targetPath, kitDelegateSlugs: new Set(), kitSkillNames });
-  if (!catalog) return [];
-  const problems = catalog.problems.filter((problem) => problem.table === 'Skills');
-  const diagnostics = problems.filter((problem) => problem.row === null)
-    .map((problem) => warning('project/skill-invalid', projectIndexPath, `${problem.reason} No project skill can be read until the table is fixed.`));
+// One warning for a table that cannot be read, or one per invalid row with
+// every reason.
+function catalogProblemDiagnostics({ catalog, table, code, tableAdvice, rowAdvice }) {
   const rows = new Map();
-  for (const problem of problems.filter((item) => item.row !== null)) rows.set(problem.row, [...(rows.get(problem.row) ?? []), problem.reason]);
-  for (const [row, reasons] of rows) {
-    diagnostics.push(warning('project/skill-invalid', projectIndexPath, `Skills row on line ${row}: ${reasons.join(' ')} Agents reach a project skill only through a valid row; fix the row or its file.`));
+  for (const problem of catalog?.problems ?? []) if (problem.table === table) rows.set(problem.row, [...(rows.get(problem.row) ?? []), problem.reason]);
+  return [...rows].map(([row, reasons]) => warning(code, projectIndexPath, row === null
+    ? `${reasons.join(' ')} ${tableAdvice}`
+    : `${table} row on line ${row}: ${reasons.join(' ')} ${rowAdvice}`));
+}
+
+const skillInvalidDiagnostics = ({ catalog }) => catalogProblemDiagnostics({
+  catalog, table: 'Skills', code: 'project/skill-invalid',
+  tableAdvice: 'No project skill can be read until the table is fixed.',
+  rowAdvice: 'Agents reach a project skill only through a valid row; fix the row or its file.'
+});
+
+// The globs of `globs` that match no file of the repository, or none of them
+// when the walk ends early (the entry limit, or a folder it cannot read): an
+// unseen file could match. A symbolic link is not followed.
+async function unmatchedGlobs(targetPath, globs) {
+  const pending = new Set(globs);
+  const folders = [''];
+  let entriesWalked = 0;
+  while (folders.length > 0 && pending.size > 0) {
+    const folder = folders.pop();
+    let entries;
+    try {
+      entries = await fs.readdir(path.join(targetPath, folder), { withFileTypes: true });
+    } catch {
+      return new Set();
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && unwalkedDirectories.has(entry.name)) continue;
+      const relativePath = `${folder}${entry.name}`;
+      if (entry.isDirectory()) folders.push(`${relativePath}/`);
+      else if (entry.isFile()) for (const glob of pending) if (globMatches(glob, relativePath)) pending.delete(glob);
+      entriesWalked += 1;
+      if (pending.size === 0 || entriesWalked >= walkedEntryLimit) return new Set();
+    }
+  }
+  return pending;
+}
+
+export async function projectStandardDiagnostics({ targetPath, catalog }) {
+  const diagnostics = catalogProblemDiagnostics({
+    catalog, table: 'Standards', code: 'project/standard-invalid',
+    tableAdvice: 'No project standard can be read until the table is fixed.',
+    rowAdvice: 'The row is ignored until it is fixed.'
+  });
+  const standards = catalog?.standards ?? [];
+  const unmatched = await unmatchedGlobs(targetPath, standards.flatMap((row) => row.globs));
+  for (const { line, source, globs } of standards) {
+    for (const glob of new Set(globs)) {
+      if (unmatched.has(glob)) diagnostics.push(warning('project/standard-unmatched', projectIndexPath, `Standards row on line ${line}: the glob ${glob} of ${source} matches no file of this repository. Fix the glob, or leave it if its files do not exist yet.`));
+    }
   }
   return diagnostics;
 }
@@ -142,8 +189,10 @@ async function gateWeakeningDiagnostics({ targetPath }) {
 
 export async function projectOverlayLintDiagnostics({ targetPath, manifest, kitSkillNames }) {
   const indexText = await readOptional(path.join(targetPath, projectIndexPath));
+  const { catalog } = await loadProjectCatalog({ targetPath, kitDelegateSlugs: new Set(), kitSkillNames });
   return [
-    ...await skillInvalidDiagnostics({ targetPath, kitSkillNames }),
+    ...skillInvalidDiagnostics({ catalog }),
+    ...await projectStandardDiagnostics({ targetPath, catalog }),
     ...await skillUnregisteredDiagnostics({ targetPath, indexText }),
     ...await layerTemplateDiagnostics({ targetPath }),
     ...extensionDiagnostics({ indexText, manifest }),

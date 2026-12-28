@@ -319,7 +319,7 @@ export async function validateProjectOverlay(root, manifest) {
   if (!await exists(path.join(root, indexPath))) return failures;
   const index = await fs.readFile(path.join(root, indexPath), 'utf8');
   const kitNames = await kitSkillNames(root);
-  // The Skills and Delegates rows follow the one definition the planner and
+  // The Skills, Delegates and Standards rows follow the one definition the planner and
   // doctor use; only a runbook's body is checked here.
   const catalog = await readProjectCatalog(index, {
     kitSkillNames: new Set(kitNames.keys()),

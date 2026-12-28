@@ -7,6 +7,64 @@ no longer ships and move project content to `.agents/project/`, always with a
 backup and `workflow-kit rollback`. Migration details are in
 `docs/migration.md`.
 
+## 0.27.0-path-bound-standards
+
+A project can say which paths each of its standards applies to, and agents
+read the ones that match the files they change. In your projects,
+`workflow-kit update` changes `kit_version`, updates the kit text listed below
+and, when `.agents/project/index.md` has the new table, writes the files
+generated from it. The kit block of the adapters (`CLAUDE.md`, `AGENTS.md` and
+the others) changes in this version, so the first `update` shows them as
+changed; only the text between the kit markers is replaced. A repository
+without the table gets no new file and no new warning.
+
+- `Standards` table. A row in `.agents/project/index.md` (`Source`,
+  `Applies to`) ties a layer file (`backend`, `frontend` or `stack`) or a
+  project `Pattern` skill to 1 to 20 globs of repository paths. An invalid row
+  writes and deletes nothing, the plan says why, and the command does not
+  fail. While the table has an invalid row, no pointer generated from it is
+  deleted, so a misspelled `Source` does not retire its files.
+- Generated files, in repo and plugin mode. With `claude`, each valid row
+  gives `.claude/rules/workflow-kit/<source>.md`, a rule with those paths that
+  points to the source. With `copilot`, a layer row sets the `applyTo` of
+  `.github/instructions/<layer>.instructions.md` (it wins over the one written
+  there, and the file is rewritten with a backup), and a `Pattern` row gives
+  `.github/instructions/standard-<source>.instructions.md`, a pointer. A layer
+  that is still the template, or a skill whose name cannot name a file,
+  generates nothing and the plan shows a note. A removed row retires its
+  pointers with a backup; an edited one stays pending. `update` leaves your own
+  `.github/instructions/stack.instructions.md` alone, with a note; `init`
+  overwrites it with a backup, like any name clash in a shared folder.
+- The Copilot copy of `stack` is created only with a valid row. After that,
+  while the copy exists, `update`, a mode switch and a change of runtimes treat
+  it like the copy of `backend`, even when its row is invalid or removed;
+  without a valid row its text is no longer updated and a deleted copy is not
+  created again.
+- `.claude/rules/` is now a shared folder: the kit owns there only the files
+  it recorded, and your own rules are never written, deleted or reported.
+- `doctor` has two new warnings: `project/standard-invalid` for a row that
+  breaks the format (or a table that cannot be read), and
+  `project/standard-unmatched` for a glob that matches no file.
+  `project/generated-out-of-date` now covers the files generated from a
+  `Standards` row.
+- What agents read, in every runtime. At N1 the one-line proposal names the
+  matching sources (`· standards: backend, money-rules`) and the agent reads
+  at most two before editing, layers first and then table order; it names the
+  others as `not read`. At N2 and N3 it reads all the sources that match the
+  files of the slice, and a matching `Pattern` skill is a candidate even when
+  its trigger does not match the request. Without a table or a match, nothing
+  changes.
+- Known limits. Codex, OpenCode and Antigravity have no native rule by path:
+  there only the workflow text applies. Nobody has verified in a real runtime
+  that an agent follows the pointer. Removing a layer row leaves the Copilot
+  copy with its last `applyTo`; edit it there or delete the file.
+- Kit texts: `instructions.md` and the adapters (the N1 rule),
+  `implement-change`, `workflow-router` (its `SKILL.md`, `route-gates.md` and
+  `project-overlay.md`), `kit-boundary.md`, and the
+  `backend.md` and `frontend.md` templates, which name the table (an installed
+  copy of those two is yours and does not change).
+- Kit CI: `actions/setup-node` goes from 7.1.0 to 7.2.0.
+
 ## 0.26.0-project-delegates
 
 A project can give the orchestrator its own delegates and reach its own skills

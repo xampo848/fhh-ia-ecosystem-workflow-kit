@@ -167,13 +167,13 @@ async function planRollback(options = {}) {
 
 // Every folder the kit can create: the folders above the files of every
 // template, the runtime entrypoints and plugin settings, the stack rules, the
-// plugin agents, the workspace folder and the kit's own state files. A lock
+// plugin agents, the standard rules, the workspace folder and the kit's own state files. A lock
 // is hand-editable, so a folder it names that is not in this set is never
 // removed. (A folder only an exotic setup creates stays: it is empty, not
 // lost.)
 async function kitFolders() {
   const files = (await selectedTemplateFiles({ runtimes: supportedRuntimes })).map((file) => file.relativePath);
-  files.push(...Object.values(runtimeEntrypoints).flat(), ...Object.values(pluginSettingsPaths).flat(), stackRulesPath, `${workspaceDirectory}/x`, '.claude/agents/x', '.github/agents/x', installStateRelativePath, applyJournalRelativePath, applyLockRelativePath);
+  files.push(...Object.values(runtimeEntrypoints).flat(), ...Object.values(pluginSettingsPaths).flat(), stackRulesPath, `${workspaceDirectory}/x`, '.claude/agents/x', '.github/agents/x', '.claude/rules/workflow-kit/x', installStateRelativePath, applyJournalRelativePath, applyLockRelativePath);
   const folders = new Set();
   for (const file of files) {
     const segments = String(file).split('/').slice(0, -1);

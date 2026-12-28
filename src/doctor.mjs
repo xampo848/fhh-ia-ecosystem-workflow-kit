@@ -5,7 +5,7 @@ import path from 'node:path';
 import packageJson from '../package.json' with { type: 'json' };
 import {
   buildUpdatePlan, incompleteApplyMessage, installStateRelativePath, lastApplyProblem, legacyInstallStateSchemaVersion,
-  normalizeOverlay, packageKitQualityGate, parseRuntimeList, pluginModeTemplateFiles, projectDelegateFiles, projectSkillWrapperFiles, readManagedInstallState, recordedChecksumOf,
+  normalizeOverlay, packageKitQualityGate, parseRuntimeList, pluginModeTemplateFiles, projectDelegateFiles, projectSkillWrapperFiles, projectStandardLayerContents, projectStandardRuleFiles, readManagedInstallState, recordedChecksumOf,
   selectedTemplateFiles, stackRulesPath, unusableJournalMessage
 } from './planner.mjs';
 import { applyJournalRelativePath, describeTargetLock } from './apply.mjs';
@@ -17,8 +17,8 @@ import { validateWorkflowContract } from './workflow-contract/index.mjs';
 import { validateAdapterContracts } from './workflow-contract/adapters.mjs';
 import { delegateAdapterOf, generatedMarker, loadDelegateCatalog, modelSettingLine, renderDelegateAdapterForPath, resolveModelProfiles } from './model-profiles.mjs';
 import { backupIgnoreDiagnostics, projectContextDiagnostics, workspaceDiagnostics } from './workspace-diagnostics.mjs';
-import { projectInstructionDiagnostics } from './project-instructions.mjs';
-import { loadKitSkillNames, loadProjectCatalog, projectSkillWrapperOf } from './project-catalog.mjs';
+import { applyToFrontmatter, isOwnCopilotFile, projectInstructionDiagnostics, projectInstructionNames, renderCopilotWrapper, splitWrapper, wrapperBody } from './project-instructions.mjs';
+import { loadKitSkillNames, loadProjectCatalog, projectSkillWrapperOf, projectStandardRuleOf, projectStandardRulePath } from './project-catalog.mjs';
 import { projectOverlayLintDiagnostics } from './project-overlay-lint.mjs';
 import { findSymlinkInPath, resolveInsideTarget, temporaryFileMarker } from './fs-safety.mjs';
 
@@ -129,8 +129,8 @@ async function lockDiagnostics({ targetPath }) {
 // What each pending reason of the update plan asks the user to do. Own
 // skills the layout migration cannot move are moved by hand.
 // `generatedFrom` names the project index row a pending file was generated
-// from ("the Delegates row <slug>", "the Skills row <name>"), or is null for
-// a kit file. A retired file the plan marks as generated from the project
+// from ("the Delegates row <slug>", "the Skills row <name>", "the Standards row
+// <source>"), or is null for a kit file. A retired file the plan marks as generated from the project
 // index (item.projectGenerated) has no row left to name.
 function pendingMessage(manifest, item, targetPath, generatedFrom = null) {
   // One runnable command per decision (a dry run: the user adds --apply --yes
@@ -178,10 +178,13 @@ const pendingReasons = new Set(['edited_kit_file', 'unrecorded_kit_file', 'unmar
 // The plan writes a delegate adapter path only for a kit delegate or for a
 // Delegates row, and a wrapper path only for a kit skill or for a Skills row,
 // so a pending adapter whose slug is no kit delegate, or a pending wrapper
-// whose name is no kit skill, was generated from that row: the row, or null.
+// whose name is no kit skill, was generated from that row, and it writes a
+// standard rule path only for a Standards row: the row, or null.
 function generatedSourceOf(relativePath, kitDelegateSlugs, kitSkillNames) {
   const adapter = delegateAdapterOf(relativePath);
   if (adapter) return kitDelegateSlugs.has(adapter.slug) ? null : `the Delegates row ${adapter.slug}`;
+  const rule = projectStandardRuleOf(relativePath);
+  if (rule) return `the Standards row ${rule.source}`;
   const name = projectSkillWrapperOf(relativePath);
   return name !== null && !kitSkillNames.has(name) ? `the Skills row ${name}` : null;
 }
@@ -223,7 +226,8 @@ async function pendingDiagnostics({ targetPath, manifest, updatePlan, kitSkillNa
 // decision. The expected paths and contents come from the planner. The
 // Claude Code wrappers of the valid Skills rows (PRD 2.5, decisions 19 to 21)
 // follow the same rule, from the same reading of the index; with claude not
-// installed, or for a row that gets no wrapper, the planner gives no file.
+// installed, or for a row that gets no wrapper, the planner gives no file. The
+// pointers of the Standards rows (PRD path-bound-standards 2.3) follow it too.
 async function projectCatalogDiagnostics({ targetPath, manifest, state, runtimes, kitSkillNames }) {
   if (!state) return [];
   const pluginMode = state.mode === 'plugin';
@@ -250,13 +254,13 @@ async function projectCatalogDiagnostics({ targetPath, manifest, state, runtimes
   }
   // Missing, or recorded, unedited and not what update writes: an edited file
   // or an own file on the path is the plan's pending file (decision 19).
+  const report = (relativePath, generatedFrom, content) => diagnostics.push(warning('project/generated-out-of-date', relativePath, `Generated from ${generatedFrom} of ${projectIndexPath}, but it is ${content === null ? 'missing' : 'out of date'}. Run ${update} (a dry run) to see the change, then add --apply --yes.`));
   const outOfDate = async (file, generatedFrom) => {
     const content = await readOptional(resolveInsideTarget(targetPath, file.relativePath));
     const entry = state.files?.[file.relativePath];
     const stale = content !== null && content !== file.content && Boolean(entry?.sha256)
       && recordedChecksumOf(manifest, file.relativePath, entry.class, content) === entry.sha256;
-    if (content !== null && !stale) return;
-    diagnostics.push(warning('project/generated-out-of-date', file.relativePath, `Generated from ${generatedFrom} of ${projectIndexPath}, but it is ${content === null ? 'missing' : 'out of date'}. Run ${update} (a dry run) to see the change, then add --apply --yes.`));
+    if (content === null || stale) report(file.relativePath, generatedFrom, content);
   };
   for (const row of projectCatalog.delegates) {
     for (const file of projectDelegateFiles({ catalogRows: [row], runtimes, catalog, modelProfiles, pluginMode })) await outOfDate(file, `the Delegates row ${row.slug}`);
@@ -264,6 +268,25 @@ async function projectCatalogDiagnostics({ targetPath, manifest, state, runtimes
   // Every valid row at once: a duplicated name gets no wrapper.
   for (const file of projectSkillWrapperFiles({ catalogRows: projectCatalog.skills, runtimes, pluginMode })) {
     await outOfDate(file, `the Skills row ${projectSkillWrapperOf(file.relativePath)}`);
+  }
+  const layerContents = await projectStandardLayerContents({ targetPath, catalogRows: projectCatalog.standards });
+  for (const file of projectStandardRuleFiles({ catalogRows: projectCatalog.standards, runtimes, layerContents })) {
+    await outOfDate(file, `the Standards row ${projectStandardRuleOf(file.relativePath).source}`);
+  }
+  // The Copilot copy of a layer: update rewrites it whatever it holds, so it is
+  // never pending. It leaves alone an own file on the path of stack, which is
+  // not reported. A copy that only lacks the current text of its layer is
+  // project-instructions/wrapper-stale (which does not cover stack).
+  for (const row of runtimes.includes('copilot') ? projectCatalog.standards.filter((item) => item.kind === 'layer') : []) {
+    const body = wrapperBody(row.source, layerContents[row.path]);
+    if (!body) continue;
+    const relativePath = projectStandardRulePath('copilot', row);
+    const frontmatter = applyToFrontmatter(row.globs);
+    const content = await readOptional(resolveInsideTarget(targetPath, relativePath));
+    if (isOwnCopilotFile(row.source, content) || content === renderCopilotWrapper(row.source, body, frontmatter)) continue;
+    const parsed = content === null ? null : splitWrapper(content);
+    if (parsed?.generated && parsed.frontmatter === frontmatter && projectInstructionNames.includes(row.source)) continue;
+    report(relativePath, `the Standards row ${row.source}`, content);
   }
   return diagnostics;
 }

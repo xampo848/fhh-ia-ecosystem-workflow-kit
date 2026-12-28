@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   extractPrefilterBlock,
   prefilterEndMarker,
+  prefilterSource,
   prefilterStartMarker,
   prefilterTargets,
   replacePrefilterBlock,
@@ -13,6 +14,7 @@ import {
 } from '../scripts/sync-level-prefilter.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const templateRoot = 'templates/repo-overlay-fhh-ia-ecosystem-full';
 const routerDir = '.agents/skills/00-router/workflow-router';
 
 async function read(relativePath) {
@@ -39,6 +41,34 @@ test('every always-loaded runtime adapter carries the identical generated pre-fi
   for (const target of prefilterTargets) {
     const content = await read(target);
     assert.equal(extractPrefilterBlock(content, target), block, target);
+  }
+});
+
+test('the N1 rule reads the Standards table: matching sources in the line, at most two read, the rest named (PRD path-bound-standards, AC-15)', async () => {
+  for (const file of [prefilterSource, `${templateRoot}/${prefilterSource}`, ...prefilterTargets]) {
+    const n1 = extractPrefilterBlock(await read(file), file).split('\n').find((line) => line.startsWith('- N1:'));
+    assert.match(n1, /When `\.agents\/project\/index\.md` has a `Standards` table, that lookup reads it/, file);
+    assert.match(n1, /at most two sources whose `Applies to` matches a target file, layers \(`backend`, `frontend`, `stack`\) first, then table order/, file);
+    assert.ok(n1.includes('`N1 · surgical · <files> · standards: backend, money-rules`'), file);
+    assert.match(n1, /names any others as `not read: <names>`/, file);
+    assert.match(n1, /After the yes and before editing, read the sources under `standards:`/, file);
+  }
+  for (const file of [prefilterSource, `${templateRoot}/${prefilterSource}`]) {
+    assert.match(await read(file), /^\| N1 Surgical \| [^|]*at most two matching `Standards` sources \|/m, file);
+  }
+});
+
+test('N2 and N3 read every matching Standards source, and a matching Pattern skill is a matcher candidate (PRD path-bound-standards, AC-16)', async () => {
+  for (const prefix of ['', `${templateRoot}/`]) {
+    const change = (await read(`${prefix}.agents/skills/02-implement/implement-change/SKILL.md`)).replace(/\s+/g, ' ');
+    const gate = change.slice(change.indexOf('4. **Quality gate.**'), change.indexOf('5. **Stop conditions'));
+    assert.match(gate, /has a `Standards` table, read every layer and `Pattern` skill whose `Applies to` matches a file of the slice/);
+    assert.match(gate, /with no table, no match, or no row for a layer, judge the layer by what the slice touches/);
+    const overlay = (await read(`${prefix}${routerDir}/reference/project-overlay.md`)).replace(/\s+/g, ' ');
+    assert.match(overlay, /A `Pattern` skill whose row matches a touched file is a candidate for the implementation matcher even when its `Trigger` does not match the request\./);
+    for (const layer of ['backend', 'frontend']) {
+      assert.match((await read(`${prefix}.agents/project/${layer}.md`)).replace(/\s+/g, ' '), /generated copy\. Declare the paths it applies to in the `Standards` table of `\.agents\/project\/index\.md`\./);
+    }
   }
 });
 

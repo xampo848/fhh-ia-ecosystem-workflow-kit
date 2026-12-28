@@ -35,9 +35,10 @@ test('AC-11: a valid Skills row and a valid Delegates row are read with their li
       { line: 6, name: 'promote-build', class: 'Runbook', trigger: 'promote the build', path: runbookPath }
     ],
     delegates: [{ line: 12, slug: 'api-reviewer', skill: 'api-pagination', useWhen: 'Reviews paginated endpoints', writes: 'No', tier: 'Mediano', skillPath: patternPath }],
+    standards: [],
     problems: []
   });
-  assert.deepEqual(await readProjectCatalog('# Project index\n', options()), { skills: [], delegates: [], problems: [] });
+  assert.deepEqual(await readProjectCatalog('# Project index\n', options()), { skills: [], delegates: [], standards: [], problems: [] });
 });
 
 test('AC-11: each invalid Delegates row is named with its line and the reason of its cause', async () => {

@@ -1,5 +1,5 @@
 // Shared runtime folders (PRD shared-runtime-folders 2.2): the project's own
-// files in the five folders the kit shares with each runtime. Phase 1 pins
+// files in the six folders the kit shares with each runtime. Phase 1 pins
 // the current behavior: installs come from the real CLI in temporary
 // repositories, and the `claude` binary is always an executor double.
 import assert from 'node:assert/strict';
@@ -20,13 +20,14 @@ const pluginId = 'fhh@fhh-ia-ecosystem';
 // migration, not project files.
 const ownFiles = {
   '.claude/agents/our-reviewer.md': '---\nname: our-reviewer\n---\nOur reviewer.\n',
+  '.claude/rules/our-rule.md': '---\npaths:\n  - "src/**"\n---\nOur rule.\n',
   '.claude/skills/our-skill/SKILL.md': '---\nname: our-skill\n---\nOur skill.\n',
   '.github/agents/our-reviewer.agent.md': '---\nname: our-reviewer\n---\nOur reviewer.\n',
   '.github/instructions/our-rules.instructions.md': '---\napplyTo: "**"\n---\nOur rules.\n',
   '.codex/agents/our-reviewer.toml': 'name = "our-reviewer"\ninstructions = "Our reviewer."\n'
 };
 const ownPaths = Object.keys(ownFiles);
-const ownNames = ['our-reviewer', 'our-skill', 'our-rules'];
+const ownNames = ['our-reviewer', 'our-skill', 'our-rule'];
 const backupSuffix = /\.workflow-kit-backup-\d{8}T\d{6}Z$/;
 
 const read = (target, relativePath) => fs.readFile(path.join(target, relativePath), 'utf8');
@@ -63,7 +64,7 @@ const listsCurrentPlugin = async () => ({ code: 0, stdout: JSON.stringify([{ id:
 // AC-2 (PRD 2.2, UC-1): every command that writes leaves the own files byte
 // for byte, never names them in its plan, and never records them. Codex has
 // no plugin mode, so the mode switches run on a claude,copilot install.
-test('AC-2: own files in the five shared folders survive init, update, the mode switches and rollback untouched, unplanned and unrecorded', async () => {
+test('AC-2: own files in the six shared folders survive init, update, the mode switches and rollback untouched, unplanned and unrecorded', async () => {
   const sequences = [
     {
       runtime: 'claude,copilot,codex',

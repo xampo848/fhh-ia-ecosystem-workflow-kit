@@ -44,6 +44,10 @@ const shadowsTable = { heading: 'Shadows', columns: ['Kit skill', 'Shadow direct
 // never writes this table; src/project-catalog.mjs reads it.
 const delegatesTable = { heading: 'Delegates', columns: ['Delegate', 'Skill', 'Use when', 'Writes', 'Tier'] };
 export const delegatesColumns = delegatesTable.columns;
+// The paths each project standard applies to (PRD path-bound-standards 2.1).
+// The migration never writes this table either.
+const standardsTable = { heading: 'Standards', columns: ['Source', 'Applies to'] };
+export const standardsColumns = standardsTable.columns;
 // Classes the project catalog allows (.agents/kit-boundary.md, "Project catalog format").
 const projectCatalogClasses = new Set(['Pattern', 'Runbook']);
 const defaultProjectClass = 'Pattern';
@@ -423,12 +427,12 @@ function indexSection(lines, table) {
   return { heading, first, lastRow };
 }
 
-// The rows of the Skills, Shadows or Delegates table of the project index,
-// each with its 1-based line: { rows: [] } when the section or its table is
+// The rows of the Skills, Shadows, Delegates or Standards table of the project
+// index, each with its 1-based line: { rows: [] } when the section or its table is
 // missing, { problem: { text, fix } } when the table is not the one the
 // project catalog format describes.
 export function projectIndexTable(text, heading) {
-  const table = [skillsTable, shadowsTable, delegatesTable].find((item) => item.heading === heading);
+  const table = [skillsTable, shadowsTable, delegatesTable, standardsTable].find((item) => item.heading === heading);
   const lines = text.split(/\r?\n/);
   const section = indexSection(lines, table);
   if (section?.unexpected) return { problem: section.problem };

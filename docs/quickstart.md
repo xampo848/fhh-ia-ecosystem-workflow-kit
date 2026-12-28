@@ -137,6 +137,26 @@ project, starting with `.agents/project/context.md`:
    - `.agents/project/backend.md` and `.agents/project/frontend.md` (or an explicit N/A decision for missing surfaces)
 5. Send one natural-language prompt in your agent runtime (for example, "Implementa una mejora pequeña con tests") and confirm routing starts from the installed workflow.
 
+### Declare where a standard applies
+
+Add a `Standards` table to `.agents/project/index.md`, then run
+`workflow-kit update --target /path/to/repo --apply --yes`:
+
+```markdown
+## Standards
+
+| Source | Applies to |
+| --- | --- |
+| backend | `app/**/*.rb`, `lib/**` |
+| money-rules | `app/models/billing/**` |
+```
+
+`Source` is `backend`, `frontend`, `stack`, or a `Pattern` skill of the
+`Skills` table. Agents read the sources that match the files they change
+(a surgical N1 change reads at most two);
+Claude Code and Copilot also get a native path rule. `doctor` names an invalid
+row and a glob that matches no file.
+
 ## 5. Update workflow-kit itself before updating projects
 
 `upgrade` updates the `workflow-kit` tool on your machine; it never changes a
