@@ -88,7 +88,8 @@ The installer cannot know your project, so a few things are yours to complete, o
 | 6 | In the first implementation that has a QA re-entry, let it run both the focused and the full review and compare them (the workflow asks for this once). | Calibrates the focused QA re-entry for your project. | The comparison is recorded in that PRD |
 
 To say which paths a project standard applies to, add a `Standards` table to
-`.agents/project/index.md`: agents then read it when they change those files.
+`.agents/project/index.md`: agents then read it when they change those files
+(a surgical N1 change reads at most two standards).
 See [Declare where a standard applies](docs/quickstart.md#declare-where-a-standard-applies).
 
 Updating an existing installation? Follow the same table after `workflow-kit update`; steps 1 and 4 are the ones older installations usually miss.

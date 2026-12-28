@@ -5,7 +5,7 @@
   "remainingInventory": {
     "path": "templates/repo-overlay-fhh-ia-ecosystem-full",
     "fileCount": 179,
-    "pathContentSha256": "882b7342b7aa1cb607517157092b0103b41e40c2ae0d0e4da2897fdb1aa08e39"
+    "pathContentSha256": "8eab98fe77fde51e5cae9b39a93adbb320b4e02617e51660678699d4258a2184"
   },
   "externalPathCoverage": [
     {

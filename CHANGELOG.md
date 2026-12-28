@@ -22,7 +22,7 @@ without the table gets no new file and no new warning.
   `Applies to`) ties a layer file (`backend`, `frontend` or `stack`) or a
   project `Pattern` skill to 1 to 20 globs of repository paths. An invalid row
   writes and deletes nothing, the plan says why, and the command does not
-  fail. While the table has an invalid row, no file generated from it is
+  fail. While the table has an invalid row, no pointer generated from it is
   deleted, so a misspelled `Source` does not retire its files.
 - Generated files, in repo and plugin mode. With `claude`, each valid row
   gives `.claude/rules/workflow-kit/<source>.md`, a rule with those paths that
@@ -33,7 +33,12 @@ without the table gets no new file and no new warning.
   that is still the template, or a skill whose name cannot name a file,
   generates nothing and the plan shows a note. A removed row retires its
   pointers with a backup; an edited one stays pending. `update` leaves your own
-  `.github/instructions/stack.instructions.md` alone, with a note.
+  `.github/instructions/stack.instructions.md` alone, with a note; `init`
+  overwrites it with a backup, like any name clash in a shared folder.
+- The Copilot copy of `stack` is created only with a valid row. After that,
+  `update`, a mode switch and a change of runtimes treat it like the copy of
+  `backend`, even when its row is invalid or removed; without a valid row its
+  text is no longer updated.
 - `.claude/rules/` is now a shared folder: the kit owns there only the files
   it recorded, and your own rules are never written, deleted or reported.
 - `doctor` has two new warnings: `project/standard-invalid` for a row that

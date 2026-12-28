@@ -96,18 +96,20 @@ export async function inspectProjectInstructions({ targetPath, names = projectIn
 // content each neutral file will have after the plan is applied, and
 // `kitQualityGate` the kit default quality gate after it. `standards` are the
 // valid Standards rows: the globs of a layer row win over the front matter of
-// the Copilot file, and a layer outside projectInstructionNames (stack) has a
-// copy only with a row.
-export function planCopilotWrappers({ targetPath, inspection, neutralContents, kitQualityGate = null, backupMode, standards = [] }) {
+// the Copilot file, and a layer outside projectInstructionNames (stack) gets a
+// copy only with a row. `keptCopies` are the layers of that kind without a
+// valid row whose copy the install records: it stays in the plan as it is, so
+// it is live wherever the copy of backend is.
+export function planCopilotWrappers({ targetPath, inspection, neutralContents, kitQualityGate = null, backupMode, standards = [], keptCopies = [] }) {
   const layerGlobs = new Map(standards.filter((row) => row.kind === 'layer').map((row) => [row.source, row.globs]));
   const operations = [];
-  for (const name of new Set([...projectInstructionNames, ...layerGlobs.keys()])) {
+  for (const name of new Set([...projectInstructionNames, ...layerGlobs.keys(), ...keptCopies])) {
     const body = wrapperBody(name, neutralContents[name], kitQualityGate);
     const state = inspection[name];
     const frontmatter = layerGlobs.has(name) ? applyToFrontmatter(layerGlobs.get(name)) : state.frontmatter;
     // A template placeholder or a layer without a glob is not worth a wrapper.
     if (!body || !frontmatter) continue;
-    const content = renderCopilotWrapper(name, body, frontmatter);
+    const content = keptCopies.includes(name) ? state.wrapper : renderCopilotWrapper(name, body, frontmatter);
     const relativePath = copilotWrapperPath(name);
     const base = { relativePath, targetFile: path.join(targetPath, relativePath), sourcePath: null, content };
     if (state.wrapper === null) operations.push({ ...base, operation: 'create' });

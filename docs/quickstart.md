@@ -152,7 +152,8 @@ Add a `Standards` table to `.agents/project/index.md`, then run
 ```
 
 `Source` is `backend`, `frontend`, `stack`, or a `Pattern` skill of the
-`Skills` table. Agents read the sources that match the files they change;
+`Skills` table. Agents read the sources that match the files they change
+(a surgical N1 change reads at most two);
 Claude Code and Copilot also get a native path rule. `doctor` names an invalid
 row and a glob that matches no file.
 

@@ -24,8 +24,8 @@ matrix or prompt packs.
 
 ## Flow
 
-1. Propose `N1 · surgical · <files>` and wait for a short "yes". With an approved PRD the user asked to implement, show the line and go on without waiting (`../SKILL.md`, Step 2). The test file for the target counts as a target file (it may be edited) but not toward the one-or-two-file limit: name it in the line when known. Before the yes, a bounded read-only lookup is allowed to locate the target, its test, and the check command; reading to design the change waits for the yes.
-2. Read the target files and their tests.
+1. Propose `N1 · surgical · <files>` and wait for a short "yes". With an approved PRD the user asked to implement, show the line and go on without waiting (`../SKILL.md`, Step 2). The test file for the target counts as a target file (it may be edited) but not toward the one-or-two-file limit: name it in the line when known. Before the yes, a bounded read-only lookup is allowed to locate the target, its test, and the check command; it also reads the `Standards` table when there is one, and the line names its sources (`· standards: …`, `not read: …`) as the N1 rule in `.agents/instructions.md` says; reading to design the change waits for the yes.
+2. Read the sources named under `standards:`, the target files, and their tests.
 3. Bug: reproduce, then write the test that fails before the fix. Behavior
    change: add or update the test. Non-semantic edit: no new test.
 4. Edit only the target files.

@@ -92,12 +92,12 @@ Escalation rules, applied before choosing the level reference:
    dependent slice with two or more listed hazards MUST run at N3.
 2. **Critical concerns.** A delta that touches a `criticalConcern`
    (`.agents/model-routing/README.md`) runs at N3 with all its gates.
-3. **Size.** If N1 needs 4+ exploratory reads, more than two production files, or
+3. **Size.** If N1 needs 4+ exploratory reads (the `Standards` table and its matching sources do not count), more than two production files, or
    cross-layer reasoning, stop and propose N2. If N2 Discovery shows the change
    is small, propose N1. Both are proposals the user confirms.
 
 Authorization: N1 needs a short "yes" to the one-line proposal
-(`N1 · surgical · <files>`), except with an approved PRD (Step 2). N2 and N3 need explicit route
+(`N1 · surgical · <files>`, plus `· standards: …` when a source matches), except with an approved PRD (Step 2). N2 and N3 need explicit route
 authorization; together with it, offer **supervised** (default: review pause
 between phases) or **autonomous** (`reference/modifiers.md`). "implementa este PRD" is that authorization; offering the execution mode is not a second confirmation: with no answer, run supervised.
 

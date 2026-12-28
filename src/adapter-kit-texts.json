@@ -4,7 +4,7 @@
     ".github/copilot-instructions.md": {
       "current": {
         "lines": 58,
-        "sha256": "d7211eb0b76c2704a27bff75cc45ee578144dcedd1a85e516df8a1bf4bdb2e00",
+        "sha256": "09078946954eb0c270121df63010b1ec118ebae46447b14deda32ae5e5713752",
         "lineHashes": [
           "04bb1f95fce14c3e",
           "07042bb8cf5cddc5",
@@ -27,7 +27,6 @@
           "775c847c6abf73d4",
           "8330168effc89a8e",
           "9aecffd241d8e886",
-          "a7ac5bc572e0d65d",
           "a7fb21fdf4ca500c",
           "a80fe4b84562f954",
           "ac65d8058d93f58e",
@@ -41,6 +40,7 @@
           "c70ef2194a58c8d2",
           "cdffd113b9193718",
           "d3c246b08adc46d7",
+          "d753c3457362f36b",
           "d9133c83c94911ea",
           "dd3398cd114528a3",
           "e9e7d678763176f7",
@@ -569,7 +569,7 @@
     "AGENTS.md": {
       "current": {
         "lines": 57,
-        "sha256": "e75c7d19fd920700d24f1530e2a702b1dd7792fcfd7c264015811217003d00b1",
+        "sha256": "943e5179e0da7ec63871f215654506ad73605455298682abefdee820b48aeece",
         "lineHashes": [
           "04bb1f95fce14c3e",
           "07042bb8cf5cddc5",
@@ -594,7 +594,6 @@
           "8330168effc89a8e",
           "9aecffd241d8e886",
           "9f8a4bdf1d8f9ae4",
-          "a7ac5bc572e0d65d",
           "a80fe4b84562f954",
           "ac65d8058d93f58e",
           "b19e2ab1f11092f4",
@@ -605,6 +604,7 @@
           "c6299ade209c5305",
           "cdffd113b9193718",
           "d3c246b08adc46d7",
+          "d753c3457362f36b",
           "d9133c83c94911ea",
           "e9e7d678763176f7",
           "ea3e3afe16afcb71",
@@ -866,7 +866,7 @@
     "ANTIGRAVITY.md": {
       "current": {
         "lines": 55,
-        "sha256": "06bc8ccfbcc46d565c64274907b62d7107c25bfe0717603d8d6939ac806c518a",
+        "sha256": "03c26884f4d39108338ad7216df40422b7da20c819650e432e08a5a8226505c2",
         "lineHashes": [
           "04bb1f95fce14c3e",
           "07042bb8cf5cddc5",
@@ -889,7 +889,6 @@
           "775c847c6abf73d4",
           "8330168effc89a8e",
           "9aecffd241d8e886",
-          "a7ac5bc572e0d65d",
           "a80fe4b84562f954",
           "ac65d8058d93f58e",
           "b19e2ab1f11092f4",
@@ -901,6 +900,7 @@
           "c6299ade209c5305",
           "cdffd113b9193718",
           "d3c246b08adc46d7",
+          "d753c3457362f36b",
           "d9133c83c94911ea",
           "e9e7d678763176f7",
           "ea3e3afe16afcb71",
@@ -1168,7 +1168,7 @@
     "CLAUDE.md": {
       "current": {
         "lines": 57,
-        "sha256": "2dc147b9b012edbfa082a4e5c3d9cc18da53ef007dd4fe7b76a41b8cc764afa0",
+        "sha256": "c6e490ef2279da5f2299ea8b3352337ea818566ad2c5a6d7f16787392d68f961",
         "lineHashes": [
           "04bb1f95fce14c3e",
           "07042bb8cf5cddc5",
@@ -1192,7 +1192,6 @@
           "9aecffd241d8e886",
           "a156985f8e8b2ba6",
           "a2dc546f5fbe5868",
-          "a7ac5bc572e0d65d",
           "a80fe4b84562f954",
           "ac65d8058d93f58e",
           "b19e2ab1f11092f4",
@@ -1203,6 +1202,7 @@
           "c6299ade209c5305",
           "cdffd113b9193718",
           "d3c246b08adc46d7",
+          "d753c3457362f36b",
           "d9133c83c94911ea",
           "e9ae3231ce7c3277",
           "e9e7d678763176f7",

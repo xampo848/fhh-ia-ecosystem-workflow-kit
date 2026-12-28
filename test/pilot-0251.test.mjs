@@ -240,8 +240,8 @@ test('repair R4 to R7: one size rule for N1, the approved-PRD exception wherever
   for (const file of bothCopies(skill)) {
     const text = await read(file);
     assert.doesNotMatch(text, /2\+ non-mechanical edits/, file);
-    assert.match(text, /If N1 needs 4\+ exploratory reads, more than two production files, or\s+cross-layer reasoning, stop and propose N2/, file);
-    assert.match(text, /Authorization: N1 needs a short "yes" to the one-line proposal\s+\(`N1 · surgical · <files>`\), except with an approved PRD \(Step 2\)/, file);
+    assert.match(text, /If N1 needs 4\+ exploratory reads \(the `Standards` table and its matching sources do not count\), more than two production files, or\s+cross-layer reasoning, stop and propose N2/, file);
+    assert.match(text, /Authorization: N1 needs a short "yes" to the one-line proposal\s+\(`N1 · surgical · <files>`, plus `· standards: …` when a source matches\), except with an approved PRD \(Step 2\)/, file);
     assert.match(text, /stop only when the change needs a production file outside the scope its slice names \(`Alcance \/ archivos probables` lists likely files, not an exact set\)/, file);
     assert.ok(text.replace(/\n$/, '').split('\n').length <= 200, file);
   }

@@ -47,7 +47,7 @@ test('every always-loaded runtime adapter carries the identical generated pre-fi
 test('the N1 rule reads the Standards table: matching sources in the line, at most two read, the rest named (PRD path-bound-standards, AC-15)', async () => {
   for (const file of [prefilterSource, `${templateRoot}/${prefilterSource}`, ...prefilterTargets]) {
     const n1 = extractPrefilterBlock(await read(file), file).split('\n').find((line) => line.startsWith('- N1:'));
-    assert.match(n1, /When `\.agents\/project\/index\.md` has a `Standards` table, that lookup may read it/, file);
+    assert.match(n1, /When `\.agents\/project\/index\.md` has a `Standards` table, that lookup reads it/, file);
     assert.match(n1, /at most two sources whose `Applies to` matches a target file, layers \(`backend`, `frontend`, `stack`\) first, then table order/, file);
     assert.ok(n1.includes('`N1 · surgical · <files> · standards: backend, money-rules`'), file);
     assert.match(n1, /names any others as `not read: <names>`/, file);

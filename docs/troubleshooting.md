@@ -180,8 +180,9 @@ valid `Standards` row gives `.claude/rules/workflow-kit/<source>.md` with
 `.github/instructions/standard-<source>.instructions.md` for a `Pattern` skill.
 Without its row, the Copilot copy of a layer stays with its last `applyTo`,
 because then the front matter of that file decides: edit `applyTo` there, or
-delete the file. The copy of `stack` is no longer updated without a row, so
-delete it. If you wrote `.github/instructions/stack.instructions.md` yourself,
+delete the file. The copy of `stack` is no longer updated without a valid row,
+so delete it if you removed the row. If you wrote
+`.github/instructions/stack.instructions.md` yourself,
 `update` leaves it alone and generates no copy of `stack`: the plan says so, and
 you remove or rename the file to get the copy. A repository with the `claude`
 runtime that already has such rows gets

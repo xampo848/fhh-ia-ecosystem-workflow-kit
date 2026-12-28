@@ -107,7 +107,7 @@ High, CONTINUATION when the fast-path applies, FULL otherwise.
 
 - COMPACT: `[skill | direct-answer | direct-edit | direct-action] · [lean | balanced | premium] · [reason in ≤8 words]` (`direct-edit`: an authorized edit with no workflow skill, such as project context setup or workflow maintenance; `direct-action`: an irreversible operational action)
 - CONTINUATION: `[skill] · continuing · no reroute`
-- N1 offer: `N1 · surgical · <files>`
+- N1 offer: `N1 · surgical · <files>`, plus `· standards: …` when a `Standards` source matches
 
 FULL format:
 

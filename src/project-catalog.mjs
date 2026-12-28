@@ -35,7 +35,7 @@ const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const slugMaxLength = 40;
 const skillNameMaxLength = 64;
 // The sources of a Standards row that are not a skill.
-const standardLayers = ['backend', 'frontend', 'stack'];
+export const standardLayers = ['backend', 'frontend', 'stack'];
 const standardGlobLimit = 20;
 const anySegments = '**';
 const runbookRulesPath = '.agents/skills/00-router/workflow-router/reference/project-overlay.md';

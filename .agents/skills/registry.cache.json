@@ -219,7 +219,7 @@
       "class": "Workflow",
       "path": ".agents/skills/02-implement/implement-change/SKILL.md",
       "loading_posture": "Explicit-only",
-      "skill_sha256": "d3acc74e25260c06cf4be33f3655e3b1dc9ecd875032d82206330b7378c3d569"
+      "skill_sha256": "d68321a6c38e7f4753e050f4b7a81f6463948324aceb7a731aa19983991b6a30"
     },
     {
       "key": "implement-prd",
@@ -399,7 +399,7 @@
       "class": "Workflow",
       "path": ".agents/skills/00-router/workflow-router/SKILL.md",
       "loading_posture": "Startup-minimal",
-      "skill_sha256": "c7d63256f2bdea49f4de5ee1f1c033b6c86c7086d578c93e7c9d17a1cc85a41a"
+      "skill_sha256": "2d3694f777f53e6039c32c44472b47662ccbb6f24b8adfe09bfafa518aeb731d"
     }
   ]
 }
