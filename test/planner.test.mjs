@@ -577,6 +577,39 @@ test('update deletes an unedited retired kit file with a backup, also with backu
   assert.equal(retiredSkill in (await readState(target)).files, false);
 });
 
+test('a retired project delegate adapter is described as no longer generated from the project index, not as no longer shipped (PRD shared-runtime-folders O-2)', async () => {
+  const target = await makeTempRepo();
+  const { delegateAdapterPath } = await import('../src/model-profiles.mjs');
+  const unedited = delegateAdapterPath('claude', 'report-reviewer');
+  const edited = delegateAdapterPath('claude', 'data-checker');
+  // No project index: the Delegates rows of both adapters are gone.
+  await installWithRetired(target, [
+    { relativePath: unedited, content: 'generated adapter\n', entry: { sha256: sha('generated adapter\n'), class: 'derived' } },
+    { relativePath: edited, content: 'edited by the team\n', entry: { sha256: sha('generated adapter\n'), class: 'derived' } }
+  ], 'claude');
+
+  const plan = await buildUpdatePlan({ targetPath: target });
+  assert.equal(operationFor(plan, unedited)?.operation, 'delete_with_backup');
+  assert.equal(operationFor(plan, edited)?.reason, 'retired_edited');
+  const text = formatPlan(plan);
+  assert.ok(text.includes(`- delete_with_backup: ${unedited} (no longer generated from .agents/project/index.md)\n`), text);
+  assert.ok(text.includes(`- skip_modified: ${edited} (no longer generated from .agents/project/index.md; edited, kept)\n`), text);
+});
+
+test('a switch to plugin mode names an edited project delegate adapter it deletes as generated from the project index, not as a kit file (PRD shared-runtime-folders O-2)', async () => {
+  const target = await makeTempRepo();
+  const { delegateAdapterPath } = await import('../src/model-profiles.mjs');
+  const adapter = delegateAdapterPath('codex', 'report-reviewer');
+  await installWithRetired(target, [
+    { relativePath: adapter, content: 'edited by the team\n', entry: { sha256: sha('generated adapter\n'), class: 'derived' } }
+  ], 'claude,codex');
+
+  const error = await buildUpdatePlan({ targetPath: target, mode: 'plugin', runtime: 'claude' }).then(() => null, (failure) => failure);
+  const line = error?.message.split('\n').find((item) => item.startsWith(`- ${adapter} `));
+  assert.ok(line?.startsWith(`- ${adapter} (edited file generated from .agents/project/index.md; the switch deletes it): `), `${error?.message}`);
+  assert.ok(!line.includes('edited kit file'), line);
+});
+
 test('an edited retired file is kept and flagged in the state; a missing one only leaves the state (AC-4)', async () => {
   const target = await makeTempRepo();
   const missing = '.agents/skills/04-crosscutting/gone-skill/SKILL.md';

@@ -173,6 +173,20 @@ test('the planner, migration, doctor, apply and rollback name no kit paths or ow
   assert.deepEqual(hits, []);
 });
 
+// AC-5: doctor and the context diagnostics take the runtime folders from the
+// shared entries of the manifest; they keep no hand-written folder list.
+test('doctor and the workspace diagnostics name no runtime folder literal and no agentFolders list (AC-5)', async () => {
+  const forbidden = /['"]\.(claude\/(agents|skills)|github\/(agents|instructions)|codex\/agents)\/|agentFolders/;
+  const hits = [];
+  for (const name of ['doctor', 'workspace-diagnostics']) {
+    const lines = (await fs.readFile(path.join(repoRoot, 'src', `${name}.mjs`), 'utf8')).split('\n');
+    lines.forEach((line, index) => {
+      if (forbidden.test(line)) hits.push(`src/${name}.mjs:${index + 1}: ${line.trim()}`);
+    });
+  }
+  assert.deepEqual(hits, []);
+});
+
 test('workflow router keeps deterministic PR comments hard trigger policy', async () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const routerPath = path.join(root, '.agents/skills/00-router/workflow-router/SKILL.md');

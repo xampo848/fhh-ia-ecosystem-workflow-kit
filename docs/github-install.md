@@ -36,16 +36,16 @@ workflow-kit export --output /tmp/workflow-kit-export --runtime codex
 
 The commands above install the latest merged version from `main`. To pin a
 version, append a ref: a tag, or the full commit hash of a version that has no
-tag. The remote has a tag for every version from `0.16.0` to `0.25.0`; the
-latest is `v0.25.0-open-prefilter`. A later version has no tag until the maintainer
+tag. The remote has a tag for every version from `0.16.0` to `0.25.1`; the
+latest is `v0.25.1-pilot-leftovers`. A later version has no tag until the maintainer
 creates it. Examples:
 
 ```bash
 # a version that has a tag
-bun add -g github:xampo848/fhh-ia-ecosystem-workflow-kit#v0.25.0-open-prefilter
+bun add -g github:xampo848/fhh-ia-ecosystem-workflow-kit#v0.25.1-pilot-leftovers
 # fallback for a version without a tag: use its full commit hash
-# (here the commit of 0.25.0-open-prefilter)
-bun add -g github:xampo848/fhh-ia-ecosystem-workflow-kit#ee48a2f22d5f7875084dc7bc5f052454a68aa0f6
+# (here the commit of 0.25.1-pilot-leftovers)
+bun add -g github:xampo848/fhh-ia-ecosystem-workflow-kit#db0f171d42c64f755f1d81825cc3365c92d2c0ef
 ```
 
 See [Versioning](versioning.md) for the tags and the commit of each later
@@ -79,7 +79,7 @@ project overlay; each person installs the plugin once per clone
 (`claude plugin install fhh@fhh-ia-ecosystem --scope project`, or
 `copilot plugin install fhh@fhh-ia-ecosystem`). The marketplace in `main`
 points at the branch `plugin`, which is published and serves the version in
-its `plugin.json` (`0.25.0-open-prefilter` at the time of writing). No real
+its `plugin.json` (`0.25.1-pilot-leftovers` at the time of writing). No real
 `claude plugin install` against it has been verified yet. Claude Code pins a
 plugin to its version: a kit change reaches people only when the maintainer
 publishes a new version, never by following `main`. Release steps: [Versioning](versioning.md).

@@ -96,3 +96,62 @@ One documented Copilot CLI fact: when a project or personal skill has the same
 name as a plugin skill, the project or personal skill wins and the plugin's is
 ignored.
 
+
+## Project skill folders
+
+Which repository folders each runtime or surface reads project skills from, as
+its official documentation states it. Each row names the page read and the date
+it was consulted. Nothing in this section was run in a real runtime: the status
+is `documented`, never `observed`.
+
+| Runtime / surface | Project skill folders | Source (consulted 2026-12-10) | Status |
+| --- | --- | --- | --- |
+| Claude Code | `.claude/skills/<skill-name>/SKILL.md` in the start directory and every parent up to the repository root; nested `<subdir>/.claude/skills/` load for sessions in or below that subdirectory. The page names neither `.agents/skills` nor `.github/skills` | https://code.claude.com/docs/en/skills (2026-12-10) | `documented` |
+| Copilot CLI | `.github/skills`, `.claude/skills` or `.agents/skills` in the repository, one subdirectory per skill with a file named `SKILL.md`. The concept page adds that supported locations depend on the surface | https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/create-skills and https://docs.github.com/en/copilot/concepts/agents/about-agent-skills (2026-12-10) | `documented` |
+| VS Code, Copilot harness | `.github/skills/`. The page does not say this harness scans `.claude/skills/` or `.agents/skills/` | https://code.visualstudio.com/docs/agents/reference/agent-skills-reference, section "Skill locations", and https://code.visualstudio.com/docs/copilot/customization/agent-skills (2026-12-10) | `documented` |
+| VS Code, Claude harness | `.claude/skills/` | https://code.visualstudio.com/docs/agents/reference/agent-skills-reference, section "Skill locations" (2026-12-10) | `documented` |
+| VS Code, Codex harness (experimental) | `.agents/skills/`; it also finds `.github/skills/` without extra configuration | https://code.visualstudio.com/docs/agents/reference/agent-skills-reference, section "Skill locations" (2026-12-10) | `documented` |
+| VS Code, Local harness (deprecated, removal announced for February 2027) | `.github/skills/`, `.claude/skills/` and `.agents/skills/`; the deprecated setting `chat.agentSkillsLocations` adds more | https://code.visualstudio.com/docs/agents/reference/agent-skills-reference, section "Skill locations" (2026-12-10) | `documented` |
+| Codex (CLI, IDE extension, ChatGPT desktop app) | `.agents/skills` in every directory from the working directory up to the repository root. The page names neither `.claude/skills` nor `.codex/skills` | https://learn.chatgpt.com/docs/build-skills, section "Where Codex loads local skills", reached by a permanent redirect from https://developers.openai.com/codex/skills (2026-12-10) | `documented` |
+
+Skill name rule: the VS Code reference page
+(https://code.visualstudio.com/docs/agents/reference/agent-skills-reference,
+section "SKILL.md file format", consulted 2026-12-10) allows lowercase letters,
+numbers and hyphens in `name`, at most 64 characters, and requires `name` to
+match the skill's folder; a skill with an invalid name fails to load silently.
+The kit's wrappers rely on that rule.
+
+What the kit generates: when the `claude` runtime is installed,
+`workflow-kit init` and `workflow-kit update` write one wrapper at
+`.claude/skills/<name>/SKILL.md` for each valid `Skills` row of
+`.agents/project/index.md` that can name a skill.
+Nothing is generated for Copilot or Codex. Because, per the sources above,
+Copilot CLI and VS Code sessions on the Claude harness (and the deprecated Local
+harness) also read `.claude/skills/`, they see the same wrapper. The kit's own
+wrappers for its workflow skills already live in that folder in repo mode, so
+this was already the case for them. Codex does not read `.claude/skills/` and
+does not see the wrapper.
+
+Other documented points: in Claude Code, `disable-model-invocation: true` stops
+Claude from invoking the skill on its own, and on a name clash a personal skill
+wins over a project skill (https://code.claude.com/docs/en/skills). VS Code
+documents `disable-model-invocation` (default `false`; `true` requires manual
+invocation through the `/` slash command) and `user-invocable` (default `true`)
+(https://code.visualstudio.com/docs/agents/reference/agent-skills-reference).
+Codex does not merge two skills of the same name; both can appear in selectors
+(https://learn.chatgpt.com/docs/build-skills). All consulted 2026-12-10.
+
+Not verified (the sources do not state it, or it was not run):
+
+- What Copilot CLI or VS Code do when two folders hold a skill with the same
+  name.
+- Whether Copilot CLI, VS Code or Codex discover nested skills under
+  `.agents/skills/<group>/<skill>/`.
+- Whether Copilot CLI honors `disable-model-invocation`; its pages do not
+  document that field.
+- For Claude Code, that a skill with `disable-model-invocation: true` stays
+  invocable as `/name` and that its description stays out of context: not read
+  verbatim on the page.
+- Whether Claude Code, Copilot CLI and Codex apply the same name rule as the
+  VS Code reference page; only that page was read for it.
+- Any real execution of a project wrapper in any runtime or surface.

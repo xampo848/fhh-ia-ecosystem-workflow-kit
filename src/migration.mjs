@@ -40,6 +40,10 @@ const registryJsonPath = `${skillsRoot}/registry.json`;
 const skillNamePattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const skillsTable = { heading: 'Skills', columns: ['Skill name', 'Class', 'Trigger', 'Physical path', 'Cost hint'] };
 const shadowsTable = { heading: 'Shadows', columns: ['Kit skill', 'Shadow directory'] };
+// The project's own delegates (PRD shared-runtime-folders 2.1). The migration
+// never writes this table; src/project-catalog.mjs reads it.
+const delegatesTable = { heading: 'Delegates', columns: ['Delegate', 'Skill', 'Use when', 'Writes', 'Tier'] };
+export const delegatesColumns = delegatesTable.columns;
 // Classes the project catalog allows (.agents/kit-boundary.md, "Project catalog format").
 const projectCatalogClasses = new Set(['Pattern', 'Runbook']);
 const defaultProjectClass = 'Pattern';
@@ -419,16 +423,27 @@ function indexSection(lines, table) {
   return { heading, first, lastRow };
 }
 
+// The rows of the Skills, Shadows or Delegates table of the project index,
+// each with its 1-based line: { rows: [] } when the section or its table is
+// missing, { problem: { text, fix } } when the table is not the one the
+// project catalog format describes.
+export function projectIndexTable(text, heading) {
+  const table = [skillsTable, shadowsTable, delegatesTable].find((item) => item.heading === heading);
+  const lines = text.split(/\r?\n/);
+  const section = indexSection(lines, table);
+  if (section?.unexpected) return { problem: section.problem };
+  if (section === null || section.lastRow === -1) return { rows: [] };
+  const rows = [];
+  for (let index = section.first + 2; index <= section.lastRow; index += 1) rows.push({ line: index + 1, cells: tableCells(lines[index]) });
+  return { rows };
+}
+
 // The rows (cells) of the Skills or Shadows table of the project index: []
 // when the section or its table is missing, null when the table is not the
 // one the project catalog format describes.
 export function projectIndexTableRows(text, heading) {
-  const table = [skillsTable, shadowsTable].find((item) => item.heading === heading);
-  const lines = text.split(/\r?\n/);
-  const section = indexSection(lines, table);
-  if (section?.unexpected) return null;
-  if (section === null || section.lastRow === -1) return [];
-  return lines.slice(section.first + 2, section.lastRow + 1).map(tableCells);
+  const table = projectIndexTable(text, heading);
+  return table.problem ? null : table.rows.map((row) => row.cells);
 }
 
 // The one cause (text and fix) that keeps the migration from writing an

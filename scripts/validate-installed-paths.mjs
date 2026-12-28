@@ -77,7 +77,9 @@ export const allowlist = [
   { file: '.agents/skills/06-patterns/authoring/init-legacy-attachments/SKILL.md', path: '.codex/skills/', reason: 'same: native skill folder of Codex that the skill scans for legacy attachments' },
   { file: '.agents/skills/registry.md', path: '.github/skills/', reason: 'generated inventory names runtime wrapper folders that exist only as runtime compatibility symlinks' },
   { file: '.agents/skills/registry.md', path: '.codex/skills/', reason: 'same: Codex compatibility folder named by the generated inventory' },
-  { file: '.agents/skills/01-product/create-prd/reference/traceability-tables.md', path: 'test/contrato/', reason: 'false positive: slash-separated list of validation kinds (test/contrato/smoke/evidencia), not a path' }
+  { file: '.agents/skills/01-product/create-prd/reference/traceability-tables.md', path: 'test/contrato/', reason: 'false positive: slash-separated list of validation kinds (test/contrato/smoke/evidencia), not a path' },
+  { file: '.agents/kit-boundary.md', path: '.claude/settings.json', reason: 'project-owned plugin settings that plugin mode merges two keys into; no template installs them' },
+  { file: '.agents/kit-boundary.md', path: '.github/copilot/settings.json', reason: 'same: project-owned Copilot plugin settings that plugin mode merges two keys into; no template installs them' }
 ];
 
 async function walk(root, relative = '') {

@@ -44,7 +44,7 @@ const requiredPhrases = {
   // install modes, the install command per person, the switches and the
   // `mode/*` codes. Markers, not sentences, so the prose can still change.
   'docs/README.md': ['## Install modes', 'plugin mode', 'quickstart.md#11-plugin-mode-pilot', 'cross-runtime-capability-matrix.md#plugin-mode'],
-  'docs/workflow/cross-runtime-capability-matrix.md': ['\n## Plugin mode', 'Plugin mode (pilot)', 'claude plugin install fhh@fhh-ia-ecosystem --scope project', 'not verified'],
+  'docs/workflow/cross-runtime-capability-matrix.md': ['\n## Plugin mode', 'Plugin mode (pilot)', 'claude plugin install fhh@fhh-ia-ecosystem --scope project', 'not verified', '\n## Project skill folders'],
   'docs/legal/OPEN-SOURCE-READINESS.md': ['Recommendation: `GO`', 'product-studio has been removed', 'explicit maintainer approval'],
   'docs/legal/PROVENANCE-AUDIT.md': ['P-010', 'removed from distribution scope', 'SHA-256'],
   'docs/legal/third-party/README.md': ['Schema v2', 'EXTERNAL_UNVERIFIED'],

@@ -15,7 +15,7 @@ entry has a class:
 | Class | Who owns the content | Examples |
 | --- | --- | --- |
 | `kit` | The kit, the whole file | `.agents/instructions.md`, `.agents/skills/**`, `docs/workflow/**` |
-| `derived` | The kit, generated from its sources | skill catalogs, `.claude/skills/**`, rendered delegate agents |
+| `derived` | The kit, generated from its sources; in a shared runtime folder (such as `.claude/skills/`) only the files it ships or recorded, see `.agents/kit-boundary.md` | skill catalogs, rendered delegate agents |
 | `adapter` | The kit owns only the block between `<!-- workflow-kit:managed:start -->` and `<!-- workflow-kit:managed:end -->`; the rest is the project's | `CLAUDE.md`, `AGENTS.md`, `ANTIGRAVITY.md`, Copilot instructions |
 | `seed` | Created by the kit when missing (also after a deletion, except `.agents/project/stack.md`), never rewritten while it exists | `.agents/project/backend.md`, `.agents/project/quality-gate.md` |
 | `state` | The `workflow-kit` CLI | `.agents/workflow-kit/install-state.json` |
@@ -70,7 +70,9 @@ Runtime adapters are thin entrypoints for tools such as Codex, GitHub Copilot, C
 `npm run check:workflow` runs `scripts/validate-kit-boundary.mjs`, which fails
 when an installable file has no manifest class, an adapter loses its managed
 block or drifts from its template, a path reference breaks the rules in
-`.agents/kit-boundary.md`, or the template ships project files.
+`.agents/kit-boundary.md`, the template ships project files, or a `shared`
+entry of the manifest is not named in the shared-folders rule of
+`.agents/kit-boundary.md`.
 
 ## What the tool does today
 
@@ -78,6 +80,6 @@ The CLI and TUI install (`init`), update (`update`), export (`export`), check
 (`doctor`), and undo the last applied run (`rollback`) in a target repository,
 always dry-run first, with backups before every overwrite or merge and a
 recorded install state. They never publish packages or create repositories;
-releases stay approval-gated (see `RELEASE.md`). The updater does not read the
-manifest yet: until it does, it keeps its current per-file rules, and an edited
-kit file is skipped rather than overwritten.
+releases stay approval-gated (see `RELEASE.md`). Since 0.22.0 the updater
+decides by the manifest class of each path, and an edited kit file is left
+`skip_modified` rather than overwritten.
