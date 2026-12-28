@@ -18,8 +18,9 @@ All must hold; if one stops holding while working, stop and propose N2:
 ## Context budget
 
 Load only: the target files, their tests, at most one PRD (or the bug or ticket
-text), and the narrowest validation command. No tracker, no delegates, no
-Discovery, no execution locks, no delegate matrix or prompt packs.
+text), at most two matching `Standards` sources, and the narrowest validation
+command. No tracker, no delegates, no Discovery, no execution locks, no delegate
+matrix or prompt packs.
 
 ## Flow
 

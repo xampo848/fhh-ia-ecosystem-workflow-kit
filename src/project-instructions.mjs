@@ -53,6 +53,13 @@ export function wrapperBody(name, neutral, kitDefault = null) {
   return own ? `${kitDefault.trimEnd()}\n\n${own.replace(/^\n+/, '')}` : kitDefault;
 }
 
+// A Copilot file without the generated note on the path of a layer whose copy
+// only a Standards row makes (stack) is the project's own (shared folder,
+// kit-boundary.md). The files of projectInstructionNames migrate instead.
+export function isOwnCopilotFile(name, content) {
+  return content !== null && !projectInstructionNames.includes(name) && !splitWrapper(content).generated;
+}
+
 async function readOptional(file) {
   try {
     return await fs.readFile(file, 'utf8');

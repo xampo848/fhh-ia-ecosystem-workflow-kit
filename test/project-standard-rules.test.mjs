@@ -214,6 +214,49 @@ test('2.3: stack gets a Copilot copy only with a row, also in the plan that writ
   assert.equal(await exists(fresh, claudeRule('stack')), true);
 });
 
+test('2.3: an own stack.instructions.md is left alone by update, with a note, and is not reported by doctor; without it the copy is generated and kept up to date; init replaces it with a backup', async () => {
+  const own = '---\napplyTo: "web/**"\n---\n\nOur stack rules.\n';
+  const target = await makeTempRepo();
+  await step(target, 'init', '--runtime', 'claude,copilot');
+  await write(target, stackRulesPath, '# Stack\n\n- Ours.\n');
+  await write(target, layerCopy('stack'), own);
+  await write(target, projectIndexPath, indexText({ skills: [], rows: ['| stack | app/** |'] }));
+  const assertOwn = async () => {
+    const plan = await buildUpdatePlan({ targetPath: target });
+    assert.equal(operationOn(plan, layerCopy('stack')), undefined);
+    const notes = standardNotes(plan);
+    assert.equal(notes.length, 1, JSON.stringify(notes));
+    assert.match(notes[0], /^\.agents\/project\/index\.md, Standards row on line 12: \.github\/instructions\/stack\.instructions\.md is the project's own file, so no copy of stack is generated\. Remove or rename it, then run workflow-kit update to get the generated copy\.$/);
+    assert.ok(!JSON.stringify((await doctorOn(target)).diagnostics).includes(layerCopy('stack')));
+    assert.ok((await step(target, 'update')).includes(`Note: ${notes[0]}`));
+    assert.equal(await read(target, layerCopy('stack')), own);
+    assert.equal((await stateFiles(target))[layerCopy('stack')], undefined);
+    assert.ok(!JSON.stringify((await doctorOn(target)).diagnostics).includes(layerCopy('stack')));
+  };
+  await assertOwn();
+  assert.equal(await exists(target, claudeRule('stack')), true, 'the pointer of Claude Code does not depend on it');
+
+  await fs.rm(path.join(target, layerCopy('stack')));
+  await step(target, 'update');
+  assert.match(await read(target, layerCopy('stack')), /^---\napplyTo: "app\/\*\*"\n---\n\n<!-- Generated from .*\n\n# Stack\n\n- Ours\.\n$/);
+  await write(target, stackRulesPath, '# Stack\n\n- Changed.\n');
+  assert.equal(operationOn(await buildUpdatePlan({ targetPath: target }), layerCopy('stack')).operation, 'overwrite_with_backup');
+  await step(target, 'update');
+  assert.match(await read(target, layerCopy('stack')), /- Changed\.\n$/);
+
+  // The project replaces the recorded copy with its own file: it is no longer
+  // the kit's, so a switch to plugin mode neither stops on it nor deletes it.
+  await write(target, layerCopy('stack'), own);
+  await step(target, 'update', '--mode', 'plugin');
+  await assertOwn();
+
+  const fresh = await makeTempRepo();
+  await write(fresh, stackRulesPath, '# Stack\n\n- Ours.\n');
+  await write(fresh, layerCopy('stack'), own);
+  await write(fresh, projectIndexPath, indexText({ skills: [], rows: ['| stack | app/** |'] }));
+  assert.equal(operationOn(await buildInstallPlan({ targetPath: fresh, runtime: 'copilot' }), layerCopy('stack')).operation, 'overwrite_with_backup');
+});
+
 test('AC-10: a layer that is still the template generates nothing in any runtime, and the plan and update say it; going back to the template deletes nothing', async () => {
   const target = await makeTempRepo();
   await step(target, 'init', '--runtime', 'claude,copilot');
@@ -378,7 +421,30 @@ test('2.2: an invalid row, a malformed table or an unreadable index writes and r
   }
   const held = await install();
   await write(held, projectIndexPath, cases['a row whose name cannot name its files']);
-  assert.match(standardNotes(await buildUpdatePlan({ targetPath: held }))[0], /Nothing of this row is written or deleted\. Its name cannot name a file, so no file generated from a Standards row is deleted until this row is fixed\.$/);
+  assert.match(standardNotes(await buildUpdatePlan({ targetPath: held }))[0], /Nothing of this row is written or deleted\. No file generated from a Standards row is deleted until the table is fixed\.$/);
+});
+
+test('2.3: a misspelled Source retires nothing while the row is invalid, and the valid rows are still created and updated', async () => {
+  const target = await install();
+  await write(target, `${projectRoot}/frontend.md`, frontendText);
+  const rows = ['| frontend | web/** |', '| `money-rules` | `app/models/payments/**` |'];
+  await write(target, projectIndexPath, indexText({ rows: ['| backendd | `app/**/*.rb`, `lib/**` |', ...rows] }));
+  const plan = await buildUpdatePlan({ targetPath: target });
+  assert.deepEqual(plan.operations.filter((item) => item.operation === 'delete_with_backup').map((item) => item.relativePath), []);
+  const notes = standardNotes(plan);
+  assert.equal(notes.length, 1, JSON.stringify(notes));
+  assert.match(notes[0], /Nothing of this row is written or deleted\. No file generated from a Standards row is deleted until the table is fixed\.$/);
+  assert.deepEqual([claudeRule('frontend'), claudeRule('money-rules'), copilotRule('money-rules')].map((relativePath) => operationOn(plan, relativePath)?.operation), ['create', 'overwrite_with_backup', 'overwrite_with_backup']);
+  await step(target, 'update');
+  assert.equal(await read(target, claudeRule('backend')), expectedFiles[claudeRule('backend')]);
+
+  // Also the Copilot pointer of a row that is gone.
+  await write(target, projectIndexPath, indexText({ rows: ['| backendd | lib/** |'] }));
+  await step(target, 'update');
+  assert.equal(await exists(target, copilotRule('money-rules')), true);
+  await write(target, projectIndexPath, indexText({ rows }));
+  await step(target, 'update');
+  assert.equal(await exists(target, claudeRule('backend')), false, 'the retirement comes once the table is valid');
 });
 
 test('AC-13: doctor names each generated file that is missing or out of date with its row', async () => {

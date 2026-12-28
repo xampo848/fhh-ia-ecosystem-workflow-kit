@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { isSupportedRuntime, pluginRuntimes, pluginSettingsPaths, runtimeEntrypoints, runtimeTemplatePaths, supportedRuntimes } from './runtime-matrix.mjs';
 import { defaultProfileFor, delegateAdapterOf, delegateAdapterPath, loadDelegateCatalog, modelProfileNames, parseProfileOption, profiledRuntimes, projectDelegateAgent, renderClaudeAgent, renderCopilotAgent, renderDelegateAdapterForPath, renderDelegateAgent, resolveModelProfiles } from './model-profiles.mjs';
 import { assertPluginRuntimes, carriesKitLocationMarker, code, compareVersionCores, kitCommand, kitLocationBlockName, planPluginSettings, planPluginSettingsRemoval, pluginAdapterContent, pluginName, rollbackCommand, runtimesDeclaringPlugin, shellWord, withTarget } from './plugin-mode.mjs';
-import { inspectProjectInstructions, kitQualityGatePath, neutralInstructionPath, planCopilotWrappers, projectInstructionNames } from './project-instructions.mjs';
+import { copilotWrapperPath, inspectProjectInstructions, isOwnCopilotFile, kitQualityGatePath, neutralInstructionPath, planCopilotWrappers, projectInstructionNames } from './project-instructions.mjs';
 import { describeMigrations } from './plan-insight.mjs';
 import { assertNameLengths, assertNoSymlinkWrites, assertPathShapes, assertWriteFoldersAreFolders, checksumOf, describeEnvironmentError, findSymlinkInPath, readFileNamed, resolveInsideTarget } from './fs-safety.mjs';
 import { applyJournalProblem, applyJournalRelativePath, assertLockIsNotFolder, observeTarget, targetLockHolder, unfinishedJournalMessage } from './apply.mjs';
@@ -446,7 +446,8 @@ async function planInstall(options = {}) {
   const standards = await projectStandardRuleOperations({ targetPath, manifest, runtimes, catalog, modelProfiles, pluginMode, operations, previousFiles, mode: 'init', backupMode });
   operations.push(...standards.operations);
   notices.push(...standards.notices);
-  operations.push(...await projectInstructionWrapperOperations({ targetPath, runtimes, operations, instructionInspection, backupMode, kitQualityGate, standards: standards.rows }));
+  const copilotCopies = await projectInstructionWrapperOperations({ targetPath, runtimes, operations, instructionInspection, backupMode, kitQualityGate, standards: standards.rows, mode: 'init' });
+  operations.push(...copilotCopies.operations);
   if (pluginMode) operations.push(...await planPluginSettings({ targetPath, runtimes }));
   await finalizeOperations({ targetPath, manifest, operations });
 
@@ -593,7 +594,8 @@ async function planUpdate(options = {}) {
   const ignore = await buildWorkspaceIgnoreOperations({ targetPath, backupMode, manifest });
   operations.push(...ignore.operations);
   const kitQualityGate = pluginMode ? await packageKitQualityGate() : undefined;
-  operations.push(...await projectInstructionWrapperOperations({ targetPath, runtimes, operations, instructionInspection, backupMode, kitQualityGate, standards: standards.rows }));
+  const copilotCopies = await projectInstructionWrapperOperations({ targetPath, runtimes, operations, instructionInspection, backupMode, kitQualityGate, standards: standards.rows, mode: projectGenerated.mode });
+  operations.push(...copilotCopies.operations);
   if (pluginMode) operations.push(...await planPluginSettings({ targetPath, runtimes }));
   if (settingsCleanup.length > 0) operations.push(...await planPluginSettingsRemoval({ targetPath, runtimes: settingsCleanup }));
   const untracked = leavingPlugin ? await planKitLocationCleanup({ targetPath, manifest, operations }) : [];
@@ -602,7 +604,7 @@ async function planUpdate(options = {}) {
   // that runtime (the Copilot wrappers), as a switch to plugin mode does.
   const retireGenerated = switching || (pluginMode && droppedRuntimes.length > 0);
   const retired = existingState
-    ? await planRetiredFiles({ targetPath, manifest, previousFiles, operations, pluginMode, switching: retireGenerated, keptPaths: new Set([...delegates.keptPaths, ...wrappers.keptPaths, ...standards.keptPaths]), standardPaths: new Set(standards.recordedPaths) })
+    ? await planRetiredFiles({ targetPath, manifest, previousFiles, operations, pluginMode, switching: retireGenerated, keptPaths: new Set([...delegates.keptPaths, ...wrappers.keptPaths, ...standards.keptPaths, ...copilotCopies.ownPaths]), standardPaths: new Set(standards.recordedPaths) })
     : { operations: [], missing: [] };
   // A retired file the project index generated: the plan does not say the kit stopped shipping it.
   const generatedFromIndex = new Set([...delegates.recordedPaths, ...wrappers.recordedPaths, ...standards.recordedPaths]);
@@ -623,7 +625,8 @@ async function planUpdate(options = {}) {
     ...retired.missing,
     ...(migration?.droppedPaths ?? []),
     ...(pluginMode && existingState ? adaptersLeftBehind(manifest, previousFiles, operations) : []),
-    ...untracked.map((item) => item.relativePath)
+    ...untracked.map((item) => item.relativePath),
+    ...copilotCopies.ownPaths
   ];
   const layoutMigration = migration?.describe(operations);
   const migrations = describeMigrations({
@@ -661,7 +664,7 @@ async function planUpdate(options = {}) {
     // The TUI names a switch, not the layout migration, as the block it does not list.
     modeSwitch: Boolean(switchTo),
     migrations,
-    notices: [...ignore.notices, ...delegates.notices, ...wrappers.notices, ...standards.notices],
+    notices: [...ignore.notices, ...delegates.notices, ...wrappers.notices, ...standards.notices, ...copilotCopies.notices],
     nextInstallState,
     toolkitVersion: options.toolkitVersion ?? null,
     previousToolkitVersion: existingState?.toolkitVersion ?? null,
@@ -1500,9 +1503,11 @@ function migratedInstructionContents(inspection) {
 // Copilot loads instructions from .github/instructions/. Generate those files
 // from the kit default and the neutral files as they will be after this plan
 // is applied. `standards` are the valid Standards rows, whose layer rows give
-// the globs; a layer the inspection does not cover (stack) is read here.
-async function projectInstructionWrapperOperations({ targetPath, runtimes, operations, instructionInspection, backupMode, kitQualityGate: packageKitQualityGate, standards }) {
-  if (!runtimes.includes('copilot')) return [];
+// the globs; a layer the inspection does not cover (stack) is read here. Its
+// file, when it is the project's own, is left alone except by init: it gets a
+// note, and its path (ownPaths) is neither retired nor kept in install state.
+async function projectInstructionWrapperOperations({ targetPath, runtimes, operations, instructionInspection, backupMode, kitQualityGate: packageKitQualityGate, standards, mode }) {
+  if (!runtimes.includes('copilot')) return { operations: [], notices: [], ownPaths: [] };
   const rowOnlyLayers = standards.filter((row) => row.kind === 'layer' && !projectInstructionNames.includes(row.source)).map((row) => row.source);
   const inspection = { ...instructionInspection, ...await inspectProjectInstructions({ targetPath, names: rowOnlyLayers }) };
   const contentAfterPlan = (relativePath, current) => {
@@ -1514,8 +1519,15 @@ async function projectInstructionWrapperOperations({ targetPath, runtimes, opera
   const kitQualityGate = packageKitQualityGate ?? contentAfterPlan(kitQualityGatePath, inspection['quality-gate'].kitDefault);
   // Record the generated content so install-state tracks these files and
   // doctor flags a hand edit instead of an old template checksum.
-  return planCopilotWrappers({ targetPath, inspection, neutralContents, kitQualityGate, backupMode, standards })
-    .map((operation) => ({ ...operation, stateChecksum: computeChecksum(operation.content) }));
+  const ownRows = mode === 'init' ? [] : standards.filter((row) => row.kind === 'layer' && isOwnCopilotFile(row.source, inspection[row.source].wrapper));
+  const planned = planCopilotWrappers({ targetPath, inspection, neutralContents, kitQualityGate, backupMode, standards: standards.filter((row) => !ownRows.includes(row)) });
+  return {
+    operations: planned.map((operation) => ({ ...operation, stateChecksum: computeChecksum(operation.content) })),
+    // A layer that is still the template already has its note.
+    notices: ownRows.filter((row) => projectStandardRuleProblem(row, neutralContents[row.source]) === null)
+      .map((row) => `${projectIndexPath}, Standards row on line ${row.line}: ${copilotWrapperPath(row.source)} is the project's own file, so no copy of ${row.source} is generated. Remove or rename it, then run workflow-kit update to get the generated copy.`),
+    ownPaths: ownRows.map((row) => copilotWrapperPath(row.source))
+  };
 }
 
 // Project delegates (PRD shared-runtime-folders 2.4): every valid row of the
@@ -1701,11 +1713,10 @@ export function projectStandardRuleFiles({ catalogRows, runtimes, layerContents 
 // The plan of the pointers of the Standards rows, as
 // projectSkillWrapperOperations plans the wrappers. Also returns the valid
 // rows (rows), whose globs the Copilot copies of the layers take. keptPaths:
-// (a) the paths of an invalid row, or of a valid row that gets no file (a
-//     layer that is the template), whose source can name them;
-// (b) every recorded pointer when a problem cannot name its files (an
-//     unreadable index, a malformed table, an invalid row whose source cannot
-//     name a file);
+// (a) the paths of a valid row that gets no file (a layer that is the
+//     template), whose source can name them;
+// (b) every recorded pointer while the index or the table cannot be read or a
+//     row is invalid: a misspelled source does not name the files it had;
 // (c) in repo mode only, the pointers of a runtime the install leaves out.
 // An invalid row or table always has its note; a valid row without a file has
 // one only with a runtime that has rules by path, or with a recorded pointer.
@@ -1723,19 +1734,16 @@ export async function projectStandardRuleOperations({ targetPath, manifest, runt
 
   const invalidRows = new Map();
   for (const problem of (projectCatalog?.problems ?? []).filter((item) => item.table === 'Standards')) {
-    invalidRows.set(problem.row, { source: problem.name, reasons: [...(invalidRows.get(problem.row)?.reasons ?? []), problem.reason] });
+    invalidRows.set(problem.row, [...(invalidRows.get(problem.row) ?? []), problem.reason]);
   }
   const notes = [];
-  for (const [line, { source, reasons }] of invalidRows) {
+  if (invalidRows.size > 0) keepAllRecorded();
+  for (const [line, reasons] of invalidRows) {
     if (line === null) {
-      keepAllRecorded();
       notes.push({ line: 0, text: `${reasons.join(' ')} No project standard is read until the table is fixed.` });
       continue;
     }
-    const held = projectStandardRulePath('claude', { source }) === null && recorded.length > 0;
-    if (held) keepAllRecorded();
-    else keepSource(source);
-    notes.push({ line, text: `${projectIndexPath}, Standards row on line ${line}: ${reasons.join(' ')} Nothing of this row is written or deleted.${held ? ' Its name cannot name a file, so no file generated from a Standards row is deleted until this row is fixed.' : ''}` });
+    notes.push({ line, text: `${projectIndexPath}, Standards row on line ${line}: ${reasons.join(' ')} Nothing of this row is written or deleted.${recorded.length > 0 ? ' No file generated from a Standards row is deleted until the table is fixed.' : ''}` });
   }
   const noting = recorded.length > 0 || standardRuleRuntimes.some((runtime) => runtimes.includes(runtime));
   for (const row of rows) {

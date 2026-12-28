@@ -22,7 +22,8 @@ without the table gets no new file and no new warning.
   `Applies to`) ties a layer file (`backend`, `frontend` or `stack`) or a
   project `Pattern` skill to 1 to 20 globs of repository paths. An invalid row
   writes and deletes nothing, the plan says why, and the command does not
-  fail.
+  fail. While the table has an invalid row, no file generated from it is
+  deleted, so a misspelled `Source` does not retire its files.
 - Generated files, in repo and plugin mode. With `claude`, each valid row
   gives `.claude/rules/workflow-kit/<source>.md`, a rule with those paths that
   points to the source. With `copilot`, a layer row sets the `applyTo` of
@@ -31,7 +32,8 @@ without the table gets no new file and no new warning.
   `.github/instructions/standard-<source>.instructions.md`, a pointer. A layer
   that is still the template, or a skill whose name cannot name a file,
   generates nothing and the plan shows a note. A removed row retires its
-  pointers with a backup; an edited one stays pending.
+  pointers with a backup; an edited one stays pending. `update` leaves your own
+  `.github/instructions/stack.instructions.md` alone, with a note.
 - `.claude/rules/` is now a shared folder: the kit owns there only the files
   it recorded, and your own rules are never written, deleted or reported.
 - `doctor` has two new warnings: `project/standard-invalid` for a row that
@@ -54,6 +56,7 @@ without the table gets no new file and no new warning.
   `implement-change`, `project-overlay.md`, `kit-boundary.md`, and the
   `backend.md` and `frontend.md` templates, which name the table (an installed
   copy of those two is yours and does not change).
+- Kit CI: `actions/setup-node` goes from 7.1.0 to 7.2.0.
 
 ## 0.26.0-project-delegates
 

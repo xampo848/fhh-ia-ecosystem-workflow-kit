@@ -17,7 +17,7 @@ import { validateWorkflowContract } from './workflow-contract/index.mjs';
 import { validateAdapterContracts } from './workflow-contract/adapters.mjs';
 import { delegateAdapterOf, generatedMarker, loadDelegateCatalog, modelSettingLine, renderDelegateAdapterForPath, resolveModelProfiles } from './model-profiles.mjs';
 import { backupIgnoreDiagnostics, projectContextDiagnostics, workspaceDiagnostics } from './workspace-diagnostics.mjs';
-import { applyToFrontmatter, projectInstructionDiagnostics, projectInstructionNames, renderCopilotWrapper, splitWrapper, wrapperBody } from './project-instructions.mjs';
+import { applyToFrontmatter, isOwnCopilotFile, projectInstructionDiagnostics, projectInstructionNames, renderCopilotWrapper, splitWrapper, wrapperBody } from './project-instructions.mjs';
 import { loadKitSkillNames, loadProjectCatalog, projectSkillWrapperOf, projectStandardRuleOf, projectStandardRulePath } from './project-catalog.mjs';
 import { projectOverlayLintDiagnostics } from './project-overlay-lint.mjs';
 import { findSymlinkInPath, resolveInsideTarget, temporaryFileMarker } from './fs-safety.mjs';
@@ -274,7 +274,8 @@ async function projectCatalogDiagnostics({ targetPath, manifest, state, runtimes
     await outOfDate(file, `the Standards row ${projectStandardRuleOf(file.relativePath).source}`);
   }
   // The Copilot copy of a layer: update rewrites it whatever it holds, so it is
-  // never pending. A copy that only lacks the current text of its layer is
+  // never pending. It leaves alone an own file on the path of stack, which is
+  // not reported. A copy that only lacks the current text of its layer is
   // project-instructions/wrapper-stale (which does not cover stack).
   for (const row of runtimes.includes('copilot') ? projectCatalog.standards.filter((item) => item.kind === 'layer') : []) {
     const body = wrapperBody(row.source, layerContents[row.path]);
@@ -282,7 +283,7 @@ async function projectCatalogDiagnostics({ targetPath, manifest, state, runtimes
     const relativePath = projectStandardRulePath('copilot', row);
     const frontmatter = applyToFrontmatter(row.globs);
     const content = await readOptional(resolveInsideTarget(targetPath, relativePath));
-    if (content === renderCopilotWrapper(row.source, body, frontmatter)) continue;
+    if (isOwnCopilotFile(row.source, content) || content === renderCopilotWrapper(row.source, body, frontmatter)) continue;
     const parsed = content === null ? null : splitWrapper(content);
     if (parsed?.generated && parsed.frontmatter === frontmatter && projectInstructionNames.includes(row.source)) continue;
     report(relativePath, `the Standards row ${row.source}`, content);
