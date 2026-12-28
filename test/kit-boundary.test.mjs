@@ -34,7 +34,7 @@ async function failuresFor(dir) {
   return result.failures.join('\n');
 }
 
-test('the kit source holds its boundary and an old-layout overlay is an empty overlay', async () => {
+test('the kit source holds its boundary (AC-7: it names every shared folder) and an old-layout overlay is an empty overlay', async () => {
   const result = await validateKitBoundary({ root });
   assert.deepEqual(result.failures, []);
   await assert.rejects(fs.access(path.join(root, '.agents/project/index.md')), 'the kit ships no project catalog');
@@ -44,6 +44,26 @@ test('the kit source holds its boundary and an old-layout overlay is an empty ov
   ]);
   for (const entry of manifest.project_layout) assert.ok(contract.includes(entry.replace(/\/$/, '')), `the contract names ${entry}`);
   for (const heading of runbookSections) assert.ok(contract.includes(`\`${heading}\``), `the contract names the runbook heading ${heading}`);
+});
+
+test('AC-7: a shared folder the shared-folders rule does not name fails the check, and both contract copies stay within 200 lines', async () => {
+  const unnamed = (folder) => `.agents/workflow-kit/manifest.json: ${folder} is shared, but .agents/kit-boundary.md does not name it; add it to the shared-folders rule.`;
+  const cases = [
+    { name: 'omitted', change: (content) => content.replace(', `.codex/agents/`', ''), folders: ['.codex/agents/'] },
+    { name: 'named only outside the rule', change: (content) => content.replace(', `.codex/agents/`', '') + '\nSee `.codex/agents/`.\n', folders: ['.codex/agents/'] },
+    { name: 'no rule at all', change: (content) => content.replace('- **Shared folders**', '- **Runtime folders**'), folders: ['.github/instructions/', '.github/agents/', '.claude/agents/', '.claude/skills/', '.codex/agents/'] }
+  ];
+  for (const { name, change, folders } of cases) {
+    const dir = await fixture();
+    await edit(dir, '.agents/kit-boundary.md', change);
+    const result = await validateKitBoundary({ root: dir });
+    assert.deepEqual(result.failures, folders.map(unnamed), name);
+  }
+  // The 200-line cap is part of the contract budget; no other validator enforces it.
+  for (const copy of ['.agents/kit-boundary.md', 'templates/repo-overlay-fhh-ia-ecosystem-full/.agents/kit-boundary.md']) {
+    const lines = (await fs.readFile(path.join(root, copy), 'utf8')).split('\n').length - 1;
+    assert.ok(lines <= 200, `${copy} has ${lines} lines`);
+  }
 });
 
 test('every installable file needs a manifest class and the template never ships the project overlay', async () => {
@@ -183,4 +203,39 @@ test('a runbook carries each of the five mandatory sections as an exact heading'
     await write(dir, runbookFile, body.replace(`\n${section}\n`, `\n#${section}\n`));
     assert.match(await failuresFor(dir), expected, `${name} as a level-3 heading`);
   }
+});
+
+test('AC-11: the source validator reads the Delegates rows through the project catalog and prefixes each row problem with the index path', async () => {
+  const dir = await fixture();
+  const indexPath = '.agents/project/index.md';
+  await write(dir, '.agents/project/skills/api-pagination/SKILL.md', '---\nname: api-pagination\n---\n');
+  const delegates = (rows) => ['## Delegates', '', '| Delegate | Skill | Use when | Writes | Tier |', '| --- | --- | --- | --- | --- |', ...rows, ''];
+  const validRow = '| `api-reviewer` | `api-pagination` | Reviews paginated endpoints | No | Mediano |';
+  await write(dir, indexPath, [...skillsTable([patternRow]), ...delegates([validRow])].join('\n'));
+  assert.equal(await failuresFor(dir), '', 'a valid Delegates row passes');
+
+  // capitana-alcance is a slug of the fixture's own delegate catalog.
+  await write(dir, indexPath, [...skillsTable([patternRow]), ...delegates([validRow, '| capitana-alcance | api-pagination | x | Maybe | Mediano |'])].join('\n'));
+  const failures = (await validateKitBoundary({ root: dir })).failures;
+  assert.deepEqual(failures, [
+    `${indexPath}: delegate capitana-alcance reuses the slug of a kit delegate; a project delegate adds to the kit roles and never replaces one (to change a kit role, shadow its skill).`,
+    `${indexPath}: delegate capitana-alcance has Writes Maybe; use Yes or No.`
+  ]);
+});
+
+test('a malformed Skills table is one table problem, and a runbook row that already fails does not list its body', async () => {
+  const dir = await fixture();
+  const indexPath = '.agents/project/index.md';
+  await write(dir, indexPath, ['## Skills', '', '| Skill | Class | Trigger | Physical path | Cost hint |', '| --- | --- | --- | --- | --- |', patternRow, ''].join('\n'));
+  assert.deepEqual((await validateKitBoundary({ root: dir })).failures, [
+    `${indexPath} has a header on line 3, the first table under ## Skills, that is not | Skill name | Class | Trigger | Physical path | Cost hint |, the project catalog format in .agents/kit-boundary.md. Fix that header.`
+  ]);
+
+  // The runbook file exists but sits in the folder of another name, and its body has no sections.
+  const runbookFile = '.agents/project/skills/runbooks/promote-build/SKILL.md';
+  await write(dir, runbookFile, '---\nname: promote-build\n---\n');
+  await write(dir, indexPath, skillsTable([`| release-build | Runbook | x | \`${runbookFile}\` | lean |`]).join('\n'));
+  assert.deepEqual((await validateKitBoundary({ root: dir })).failures, [
+    `${indexPath}: runbook release-build must live at .agents/project/skills/runbooks/release-build/SKILL.md (folder equals the skill name).`
+  ]);
 });

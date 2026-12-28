@@ -90,6 +90,34 @@ test('cross-runtime benchmark contract forbids unearned savings claims and unsou
   assert.match(benchmark, /Do not cite\s+this document as evidence of measured savings/);
 });
 
+test('capability matrix records the project skill folders each runtime reads, with source and date', async () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const matrix = await fs.readFile(path.join(root, 'docs/workflow/cross-runtime-capability-matrix.md'), 'utf8');
+
+  const start = matrix.indexOf('\n## Project skill folders');
+  assert.ok(start > matrix.indexOf('\n## Plugin mode'), 'the section exists after "## Plugin mode"');
+  const next = matrix.indexOf('\n## ', start + 1);
+  const section = matrix.slice(start, next === -1 ? undefined : next);
+
+  const rows = section.split('\n').filter((line) => line.startsWith('| ') && !line.startsWith('| ---') && !line.startsWith('| Runtime / surface'));
+  for (const name of ['Claude Code', 'Copilot CLI', 'VS Code, Claude harness', 'VS Code, Copilot harness', 'Codex']) {
+    assert.ok(rows.some((row) => row.startsWith(`| ${name}`)), `a row names ${name}`);
+  }
+  for (const row of rows) {
+    assert.match(row, /https:\/\//, `row has a source URL: ${row}`);
+    assert.match(row, /2026-12-10/, `row has the consulted date: ${row}`);
+  }
+  assert.match(section, /What the kit generates/);
+  assert.match(section, /\.claude\/skills\/<name>\/SKILL\.md/);
+
+  const notVerified = section.slice(section.indexOf('Not verified'));
+  assert.ok(section.includes('Not verified'), 'the section has a "Not verified" list');
+  assert.match(notVerified, /same name/i);
+  assert.match(notVerified, /nested/i);
+  assert.match(notVerified, /real execution/i);
+  assert.doesNotMatch(section, /compatible/i);
+});
+
 async function copyDocsFixture() {
   const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const targetRoot = await makeTempRepo('workflow-kit-docs-');

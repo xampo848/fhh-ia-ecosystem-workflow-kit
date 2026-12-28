@@ -255,7 +255,7 @@
       "class": "Standards/pattern",
       "path": ".agents/skills/06-patterns/authoring/add-project-pattern/SKILL.md",
       "loading_posture": "Explicit-only",
-      "skill_sha256": "732a413d10981f6bae60336a477ac97fabeb453fcb49146b77525bbff0a16120"
+      "skill_sha256": "ea27de0ca6aeb61e16567a6db6600007485e6344aa6a277d7224f527925a0bf2"
     },
     {
       "key": "pattern-authoring-init-legacy-attachments",

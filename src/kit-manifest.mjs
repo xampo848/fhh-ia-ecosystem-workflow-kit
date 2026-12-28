@@ -49,6 +49,9 @@ function manifestProblem(manifest) {
   for (const entry of manifest.paths) {
     if (typeof entry?.path !== 'string') return `has a path entry without a string path (${JSON.stringify(entry)})`;
     if (!manifestClasses.has(entry.class)) return `gives ${entry.path} the unknown class ${entry.class}`;
+    if ('shared' in entry && (entry.shared !== true || !entry.path.endsWith('/'))) {
+      return `marks ${entry.path} shared, but only a folder entry (a path ending in /) can be shared, with the value true`;
+    }
   }
   if (typeof manifest.project_root !== 'string' || !manifest.project_root.endsWith('/')) return 'has no project_root (a folder ending in /)';
   return null;
@@ -62,6 +65,18 @@ export function classifyPath(manifest, relativePath) {
     if (hit && (!best || entry.path.length > best.path.length)) best = entry;
   }
   return best;
+}
+
+// A shared folder holds kit files and the project's own files side by side:
+// the kit owns there only what it ships or recorded in install-state.
+export function sharedFolders(manifest) {
+  return manifest.paths.filter((entry) => entry.shared === true).map((entry) => entry.path);
+}
+
+// Decided by the most specific entry, so a more specific file entry inside a
+// shared folder (an adapter, for example) is not shared.
+export function isInSharedFolder(manifest, relativePath) {
+  return classifyPath(manifest, relativePath)?.shared === true;
 }
 
 export function isProjectPath(manifest, relativePath) {
