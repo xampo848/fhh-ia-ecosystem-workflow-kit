@@ -14,12 +14,14 @@ never touches them.
 This skill exists to keep project overlays extendible and avoid hard-coded
 patterns from other products.
 
-It has two variants:
+It has three variants:
 
 - **pattern** (default): one repeatable implementation class, class `Pattern`;
 - **runbook**: a project procedure (environment promotion, release, hotfix,
   rollback), class `Runbook`, contract in the `Runbooks` section of
-  `.agents/kit-boundary.md`.
+  `.agents/kit-boundary.md`;
+- **delegate**: a `Pattern` skill that a project delegate runs, through a row
+  of the `Delegates` table; a runbook is never a delegate.
 
 ## Inputs
 
@@ -66,6 +68,14 @@ It has two variants:
    does not exist): stable name, class `Pattern` or `Runbook`, narrow trigger,
    exact path, cost hint. The router reads this table; the implementation
    matcher reads only its `Pattern` rows.
+
+   For a delegate, also add a row to the `Delegates` table: a slug that is not
+   a kit delegate's, the skill name, a one-line `Use when`, `Writes` (`Yes` or
+   `No`), and `Tier` (`Grande`, `Mediano`, or `Liviano`).
+
+   Then show the dry run of `workflow-kit update --all`, which lists every file
+   it generates: the adapters of a delegate and, with the `claude` runtime, the
+   wrapper of each `Skills` row. Never write or edit one by hand.
 7. Validate no stale references to removed or foreign-project patterns remain.
 
 Never write a project pattern under `.agents/skills/**` and never edit the kit
@@ -86,6 +96,11 @@ user's explicit yes to that proposal, and only the content shown.
   headings `## Trigger`, `## Owner` (with `last_verified`), `## Preconditions`,
   `## Steps`, `## Verification`, and `## Rollback`, marks every irreversible
   step `confirm: required`, and holds no secret value.
+- With the `claude` runtime, the dry run of `workflow-kit update --all` lists
+  the wrapper of the new `Skills` row and shows no note for that row.
+- A delegate has one `Delegates` row that names a `Pattern` skill, the dry run
+  of `workflow-kit update` shows no note for that row, and `--all` lists the
+  adapters.
 
 ## Stop Conditions
 

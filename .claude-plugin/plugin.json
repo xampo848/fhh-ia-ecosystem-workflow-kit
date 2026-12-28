@@ -1,6 +1,6 @@
 {
   "name": "fhh",
-  "version": "0.25.1-pilot-leftovers",
+  "version": "0.26.0-project-delegates",
   "description": "Workflow kit: routed workflow skills and delegates that run from the plugin while each repository keeps its own project overlay.",
   "author": {
     "name": "fhh-ia-ecosystem"
