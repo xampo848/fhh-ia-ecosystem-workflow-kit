@@ -14,9 +14,14 @@ kit catalog alone. The ownership contract is `.agents/kit-boundary.md`.
 
 Project skills (`Skills` table) are routable like kit skills: match their
 `Trigger`, load their `Physical path` just in time, and name them in the trace
-(`project skill <name>`). Codex, Copilot, and Cursor do not discover
-`.agents/project/skills/**` natively, so the router is the only way to reach
-them.
+(`project skill <name>`). The router reaches them this way in every runtime,
+since none scans `.agents/project/skills/**`. With the `claude` runtime,
+`workflow-kit update` also generates a wrapper for each row whose name can
+name a skill folder: the explicit entry `/<name>`, which GitHub Copilot CLI
+and VS Code sessions on the Claude agent harness read too, per their
+documentation (`.agents/kit-boundary.md`). It loads the same `Physical path`
+and, for a runbook, applies the `## Runbooks` rules below before the first
+step. Never write or edit one by hand.
 
 ## Conflicts
 
@@ -61,7 +66,8 @@ removes or rewrites that line as a diff. Write it only after an explicit yes
 
 1. **Match.** After the hard triggers, an operational request whose wording
    matches a runbook `Trigger` loads that runbook, and the trace says
-   `project: runbook <name>`. When two or more runbooks match, ask which one;
+   `project: runbook <name>`. An explicit `/<name>` invocation of its
+   wrapper is a match too. When two or more runbooks match, ask which one;
    never pick. With no match, the request follows the kit row "Irreversible
    operational action" in `../SKILL.md`.
 2. **Preconditions.** Check every precondition before the first step. When one
@@ -88,7 +94,28 @@ removes or rewrites that line as a diff. Write it only after an explicit yes
 The implementation matcher reads only `Pattern` rows: a runbook is never an
 implementation pattern.
 
+## Project delegates
+
+A `Delegates` row of `.agents/project/index.md` makes a project `Pattern`
+skill a project delegate (`.agents/kit-boundary.md`). These rules are the kit's:
+
+1. **Source.** `workflow-kit update` (and `init`) generates its adapter, named
+   by the slug, for each installed runtime that has one, at the paths of
+   `.agents/skills/02-implement/implement-prd/reference/delegate-skill-matrix.md`;
+   never by hand. The update plan and `doctor` (`project/delegate-invalid`) name an invalid row.
+2. **Match.** When a row's `Use when` matches a slice or a bounded task, the
+   orchestrator may assign that work to the delegate.
+3. **Plan and lock.** The plan names it `project delegate <slug>`; the slice
+   lock carries the project skill path as the role skill.
+4. **Writes.** `No` is read-only; `Yes` edits only the files the slice lock
+   gives it.
+5. **Additive.** A project delegate never replaces a kit role and never runs a
+   runbook; to change a kit role, shadow its skill.
+6. **No adapter.** When the active runtime has no adapter for it, the
+   orchestrator runs the skill inline and says so.
+
 ## Trace
 
-Add `project: <skill or rule>` (for a runbook, `project: runbook <name>`) to
-the trace when a project catalog entry or routing rule changed the route. Do not mention the overlay when it did not.
+Add `project: <skill or rule>` (for a runbook, `project: runbook <name>`; for
+a project delegate, `project: delegate <slug>`) to the trace when a project
+catalog entry or routing rule changed the route. Do not mention the overlay when it did not.

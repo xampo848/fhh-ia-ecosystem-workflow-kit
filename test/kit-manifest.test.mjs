@@ -7,10 +7,12 @@ import {
   classifyPath,
   currentPathFor,
   extractManagedBlock,
+  isInSharedFolder,
   isProjectPath,
   legacyPathFor,
   loadKitManifest,
   replaceManagedBlock,
+  sharedFolders,
   supersededSeedHashes
 } from '../src/kit-manifest.mjs';
 import { makeTempRepo } from './helpers.mjs';
@@ -39,6 +41,22 @@ test('the package manifest classifies each path by its most specific entry', asy
   assert.equal(isProjectPath(manifest, '.agents/skills/x/SKILL.md'), false);
 });
 
+// Shared folders AC-1: the manifest marks the five runtime folders shared, and
+// the most specific entry decides, so the adapter inside .github/instructions/
+// is not shared.
+test('AC-1: the package manifest marks exactly the five runtime folders shared', async () => {
+  const manifest = await loadKitManifest();
+
+  assert.deepEqual(sharedFolders(manifest), ['.github/instructions/', '.github/agents/', '.claude/agents/', '.claude/skills/', '.codex/agents/']);
+  const cases = [
+    ['.claude/agents/x.md', true],
+    ['.github/instructions/ai-workflow.instructions.md', false],
+    ['.codex/README.md', false],
+    ['.agents/skills/x/SKILL.md', false]
+  ];
+  for (const [relativePath, shared] of cases) assert.equal(isInSharedFolder(manifest, relativePath), shared, relativePath);
+});
+
 test('loadKitManifest names the file and the problem of an invalid manifest', async () => {
   const missing = path.join(await makeTempRepo('kit-manifest-'), 'absent.json');
   const cases = [
@@ -49,7 +67,10 @@ test('loadKitManifest names the file and the problem of an invalid manifest', as
     ['entry without path', await writeManifest({ ...minimalManifest, paths: [{ class: 'kit' }] }), /manifest\.json has a path entry without a string path/],
     ['unknown class', await writeManifest({ ...minimalManifest, paths: [{ path: 'AGENTS.md', class: 'owned' }] }), /manifest\.json gives AGENTS\.md the unknown class owned/],
     ['no project_root', await writeManifest({ ...minimalManifest, project_root: undefined }), /manifest\.json has no project_root/],
-    ['project_root without a trailing slash', await writeManifest({ ...minimalManifest, project_root: '.agents/project' }), /manifest\.json has no project_root/]
+    ['project_root without a trailing slash', await writeManifest({ ...minimalManifest, project_root: '.agents/project' }), /manifest\.json has no project_root/],
+    // Shared folders AC-1: only a folder entry can be shared, and only with true.
+    ['shared on a file entry', await writeManifest({ ...minimalManifest, paths: [{ path: 'AGENTS.md', class: 'adapter', shared: true }] }), /manifest\.json marks AGENTS\.md shared, but only a folder entry \(a path ending in \/\) can be shared, with the value true\./],
+    ['shared false on a folder entry', await writeManifest({ ...minimalManifest, paths: [{ path: '.claude/agents/', class: 'derived', shared: false }] }), /manifest\.json marks \.claude\/agents\/ shared, but only a folder entry/]
   ];
   for (const [label, file, message] of cases) {
     await assert.rejects(loadKitManifest({ file }), message, label);

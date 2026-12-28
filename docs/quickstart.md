@@ -157,12 +157,12 @@ removes the installed version (a branch or tag by name; a full 40-character
 commit hash by fetching it; a short hash only when it is the tip of a branch or
 tag), so a mistyped ref, a network failure or a missing `git` changes nothing.
 To pin a version, pass a tag or, for versions without a tag, a full commit hash
-(the remote has a tag for every version from `0.16.0` to `0.25.0`; see
+(the remote has a tag for every version from `0.16.0` to `0.25.1`; see
 [Versioning](versioning.md)):
 
 ```bash
-workflow-kit upgrade --ref v0.25.0-open-prefilter --apply --yes
-workflow-kit upgrade --ref ee48a2f22d5f7875084dc7bc5f052454a68aa0f6 --apply --yes   # same version, by commit
+workflow-kit upgrade --ref v0.25.1-pilot-leftovers --apply --yes
+workflow-kit upgrade --ref db0f171d42c64f755f1d81825cc3365c92d2c0ef --apply --yes   # same version, by commit
 ```
 
 After that, run `update` in each project you manage to bring its workflow to
@@ -246,6 +246,14 @@ workflow-kit update --target /path/to/repo --apply --yes
 Local edits in tracked files, and your own files at kit paths the install never recorded, stay pending (`skip_modified`) until you decide them with `--edited`; project files the kit only seeds are left as they are (`skip_unmanaged`).
 
 When an update includes a smart composition, it appears as `merge_with_backup`.
+
+From `0.26.0`, a repository with the `claude` runtime and valid rows in the
+`Skills` table of `.agents/project/index.md` gets, on its first update, one
+wrapper `.claude/skills/<name>/SKILL.md` per row that can have one, shown as
+`create`. The dry run lists up to three of them; with more, it prints one line
+with their count (`- create: 5 file(s) (add --all to list them)`), and `--all`
+lists each one. Until that update, `doctor` reports
+`project/generated-out-of-date` for each missing wrapper.
 
 Legacy bootstrap when `.agents/workflow-kit/install-state.json` does not exist yet:
 
@@ -339,7 +347,7 @@ Practical notes:
 
 > **Published, not yet verified end to end.** The plugin marketplace in `main`
 > points at the public branch `plugin`, which is published and serves the
-> version in its `plugin.json` (`0.25.0-open-prefilter` at the time of writing).
+> version in its `plugin.json` (`0.25.1-pilot-leftovers` at the time of writing).
 > Nobody has yet run a real `claude plugin install` against it, so treat the
 > install path as unverified. See
 > [Versions and publishing](#versions-and-publishing).

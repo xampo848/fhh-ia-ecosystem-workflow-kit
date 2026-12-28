@@ -62,6 +62,7 @@ Common cases:
 - `boundary/*`: a kit file you edited, an own file inside a kit folder, or a
   shadow to review. See "Doctor reports `boundary/*` or `managed/*` findings"
   below. These are warnings, never an automatic overwrite.
+  An own file in a shared runtime folder (see `.agents/kit-boundary.md`) is not reported.
 
 Run `workflow-kit doctor` again after fixing a finding.
 
@@ -144,6 +145,7 @@ copies.
 | --- | --- | --- |
 | `project-instructions/not-migrated` | rules exist only in `.github/instructions/`, so other runtimes skip them | run `workflow-kit update`; it copies them to `.agents/project/` and regenerates the Copilot file with a backup |
 | `project-instructions/wrapper-stale` | the generated Copilot file differs from the neutral one | run `workflow-kit update`; edit `.agents/project/<name>.md`, never the generated copy |
+| `project-instructions/not-initialized` | `.agents/project/backend.md` or `frontend.md` is still the installed template, so agents get no rules of that layer | fill it in (the initial Discovery of the project does), or replace its whole content with one line saying the project has no such layer |
 | `stack-pack/missing` | a stack pack is recorded but `.agents/project/stack.md` is gone | restore it from Git (`git checkout -- .agents/project/stack.md`), or copy the file `templates/stack-packs/<pack>/stack.md` of the workflow-kit package to that path: `update` does not recreate this one |
 
 Since `0.22.0` the quality gate default belongs to the kit
@@ -163,6 +165,34 @@ quirks, and pointers to architecture docs. Discovery reads it first.
 | `project-context/too-long` | more than 200 lines | point to other documents instead of copying them |
 | `project-context/missing-path` | it names a path that no longer exists (in plugin mode, kit paths are skipped: the plugin delivers them) | fix it at the next closure; only the orchestrator edits this file |
 | `project-context/both-paths` | the file exists at both paths | merge the legacy file into `.agents/project/context.md` and delete `.agents/project-context.md` |
+
+## Doctor reports `project/*` warnings
+
+`workflow-kit update` (and `init`) generates one adapter per installed runtime
+for each valid row of the `Delegates` table of `.agents/project/index.md`
+([Extending the workflow](extending-the-workflow.md#project-delegates)) and,
+with the `claude` runtime, the wrapper `.claude/skills/<name>/SKILL.md` of each
+valid `Skills` row that can have one
+([Extending the workflow](extending-the-workflow.md#three-extension-levels)). A
+repository with the `claude` runtime that already has such rows gets
+`project/generated-out-of-date` for each wrapper until its first `update` with
+a version that generates them.
+
+| Code | Meaning | Action |
+| --- | --- | --- |
+| `project/delegate-invalid` | a `Delegates` row breaks the format (the message names its line and the reasons), or the `Delegates` table cannot be read. `update` skips that row and writes or deletes none of its files; with an unreadable table, or a row whose slug is not valid (the file names come from it), it deletes no project delegate file until that is fixed, and the message says so | fix the row (or the table), then run `workflow-kit update` |
+| `project/generated-out-of-date` | the adapter or wrapper of a valid row is missing, or it is recorded, unedited, and `update` would rewrite it because the row or the model profile changed | run `workflow-kit update` (a dry run) to see the change, then add `--apply --yes` |
+| `project/skill-invalid` | a `Skills` row of `.agents/project/index.md` breaks the catalog format (the message names its line and the reasons: missing file, kit skill name, class, or path), or the `Skills` table cannot be read | fix the row or its file; agents reach a project skill only through a valid row |
+| `project/skill-unregistered` | a `SKILL.md` under `.agents/project/skills/` has no row in the `Skills` table, so no agent is routed to it | register it (the `add-project-pattern` skill writes the row) or delete the file |
+| `project/extension-undeclared` | an `Extensions` row names a point the kit manifest does not declare, so the row is ignored and its file is never read | use a declared point (`instructions`, `quality-gate`, `workflow-router`), or shadow the skill |
+| `project/gate-weakening` | a line of `.agents/project/routing.md` or `.agents/project/quality-gate.md` reads as relaxing a kit gate ("skip the authorization gate", "tests are not required") | reword or remove it: project rules may tighten kit rules, never relax them, and the kit rule still applies. The check matches wording (English and Spanish) and can be wrong |
+
+An adapter or wrapper you edited by hand, or an own file at that path the
+install never recorded, does not get `project/generated-out-of-date`: it shows
+up as `boundary/pending-edited_kit_file` or
+`boundary/pending-unrecorded_kit_file`, with its decision. The message names
+the `Delegates` or `Skills` row the file is generated from, and `discard` takes
+the generated version (a backup keeps yours).
 
 ## Doctor reports `workspace/*` or `prd/section-10-oversized` warnings
 
@@ -234,9 +264,9 @@ plan. Run the one you want as printed, from any folder.
 | `managed/apply-lock-stale` | warning | `.agents/workflow-kit/apply.lock` was left by a run that no longer runs, or its content cannot be read or is not valid (no usable process id or start time) | nothing to do: the next apply or rollback takes it over. After a run killed before it wrote its record, run `rollback --target <repo> --apply --yes` to clean what it left (see below) |
 | `managed/file-empty` | error | a kit file or adapter is empty, so the agent finds no rules in it | run the `update` command in the message: it takes the kit version back, with a backup |
 | `managed/path-unreadable` | error | `doctor` met a path it cannot read: a file where a folder of the path should be (for example `.agents/project` as a file), a folder where a file should be, or no permission | fix that path, then run `doctor` again |
-| `boundary/pending-edited_kit_file`, `boundary/pending-unrecorded_kit_file` | warning | a kit file differs from what the kit recorded (or was never recorded) | `workflow-kit update --edited <path>=<decision>` with `keep` or `discard` (or `shadow` when the message offers it) |
+| `boundary/pending-edited_kit_file`, `boundary/pending-unrecorded_kit_file` | warning | a kit file differs from what the kit recorded (or was never recorded); for a file generated from a `Delegates` or `Skills` row the message names that row, and `discard` takes the generated version | `workflow-kit update --edited <path>=<decision>` with `keep` or `discard` (or `shadow` when the message offers it) |
 | `boundary/pending-unmarked_adapter` | warning | an adapter has no `workflow-kit:managed` block and was edited | `--edited <path>=<decision>` with `keep` or `discard`, or `split` when offered |
-| `boundary/pending-retired_edited` | warning | the kit no longer ships this file and you edited it | delete it, or keep it as project content outside the kit folders |
+| `boundary/pending-retired_edited` | warning | the kit no longer ships this file and you edited it. For a file generated from `.agents/project/index.md`, `update` no longer generates it (its row is gone, or, in plugin mode, its runtime is not installed): each update leaves it and keeps its record, and `update` takes no `--edited` decision for it except in a switch to plugin mode | delete it, or keep it as project content outside the kit folders. For a file generated from the index: copy any text you want to keep to a file of your own, delete it, then run `workflow-kit update` (a dry run) and add `--apply --yes`, which drops its record |
 | `boundary/pending-symlink`, `-project_skill_exists`, `-kit_skill_name`, `-invalid_skill_name`, `-mixed_with_kit_files`, `-binary_file` | warning | an own skill could not move to the overlay during the migration | follow the step in the message, move the folder by hand to `.agents/project/skills/<name>/` and add its row to `.agents/project/index.md` |
 | `target/not-found` | error | `--target` is not a folder, or does not exist | check `--target`: `doctor` checks the folder of a project where workflow-kit is installed |
 | `mode/kit-location-missing` | error | plugin mode: an adapter's workflow-kit block lost its `kit-location` block | run the `update` command in the message; it restores the block with a backup |
