@@ -30,7 +30,7 @@ older binary.
 A tag is the version with a `v` prefix and points at the commit on `main` that
 released it. **Tags are created only when the maintainer approves them**
 ([RELEASE.md](../RELEASE.md)). The remote has a tag for every version from
-`0.16.0` to `0.26.0`, so a pin such as `--ref v0.26.0-project-delegates` works. A
+`0.16.0` to `0.27.0`, so a pin such as `--ref v0.27.0-path-bound-standards` works. A
 version released later has no tag until the maintainer approves it; pin its
 full commit hash instead (see "Versions without a tag yet").
 
@@ -38,7 +38,8 @@ full commit hash instead (see "Versions without a tag yet").
 
 | Tag | Notes |
 | --- | --- |
-| `v0.26.0-project-delegates` | latest tag; commit `805ab2e94a00770511417f33f7f3f9a283a292e3` |
+| `v0.27.0-path-bound-standards` | latest tag; commit `3d9561c7b81e63b61246dc4e703bdfb158f90f5a` |
+| `v0.26.0-project-delegates` | commit `805ab2e94a00770511417f33f7f3f9a283a292e3` |
 | `v0.25.1-pilot-leftovers` | commit `db0f171d42c64f755f1d81825cc3365c92d2c0ef` |
 | `v0.25.0-open-prefilter` | commit `ee48a2f22d5f7875084dc7bc5f052454a68aa0f6` |
 | `v0.24.2-pilot-followup` | commit `a9cef248af6ff8f64fc5506d8032b37c6a3e7954` |
@@ -85,8 +86,8 @@ the next tagged version instead.
 
 ### Versions without a tag yet
 
-Every released version from `0.16.0` to `0.26.0` has a tag. `0.27.0` has none
-until the maintainer creates it.
+Every released version from `0.16.0` to `0.27.0` has a tag, so the table below
+has no rows today.
 A version released before its tag exists is pinned by its full commit hash,
 for example `workflow-kit upgrade --ref <40-character-hash> --apply --yes`
 or `bun add -g github:xampo848/fhh-ia-ecosystem-workflow-kit#<hash>`.
@@ -97,7 +98,6 @@ use the full hash. Each commit is the squash merge that released the version.
 
 | Version | Commit on `main` |
 | --- | --- |
-| `0.27.0-path-bound-standards` | the squash merge of this release; its hash is added after the merge |
 
 When the maintainer creates a tag for one of these, or for a future version,
 it takes the name in the first column with a `v` prefix, and the release steps
@@ -190,7 +190,7 @@ committing it.
 
 The marketplace committed in `main` points at the branch `plugin`. That branch
 is published on the remote and serves the version in its `plugin.json`
-(`0.26.0-project-delegates` at the time of writing). A new kit version reaches plugin
+(`0.27.0-path-bound-standards` at the time of writing). A new kit version reaches plugin
 users only after the maintainer publishes it again, as described below. No
 real `claude plugin install` against the published branch has been verified
 yet.
