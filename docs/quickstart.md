@@ -177,12 +177,12 @@ removes the installed version (a branch or tag by name; a full 40-character
 commit hash by fetching it; a short hash only when it is the tip of a branch or
 tag), so a mistyped ref, a network failure or a missing `git` changes nothing.
 To pin a version, pass a tag or, for versions without a tag, a full commit hash
-(the remote has a tag for every version from `0.16.0` to `0.26.0`; see
+(the remote has a tag for every version from `0.16.0` to `0.27.0`; see
 [Versioning](versioning.md)):
 
 ```bash
-workflow-kit upgrade --ref v0.26.0-project-delegates --apply --yes
-workflow-kit upgrade --ref 805ab2e94a00770511417f33f7f3f9a283a292e3 --apply --yes   # same version, by commit
+workflow-kit upgrade --ref v0.27.0-path-bound-standards --apply --yes
+workflow-kit upgrade --ref 3d9561c7b81e63b61246dc4e703bdfb158f90f5a --apply --yes   # same version, by commit
 ```
 
 After that, run `update` in each project you manage to bring its workflow to
@@ -367,7 +367,7 @@ Practical notes:
 
 > **Published, not yet verified end to end.** The plugin marketplace in `main`
 > points at the public branch `plugin`, which is published and serves the
-> version in its `plugin.json` (`0.26.0-project-delegates` at the time of writing).
+> version in its `plugin.json` (`0.27.0-path-bound-standards` at the time of writing).
 > Nobody has yet run a real `claude plugin install` against it, so treat the
 > install path as unverified. See
 > [Versions and publishing](#versions-and-publishing).
