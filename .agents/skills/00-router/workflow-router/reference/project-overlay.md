@@ -114,6 +114,35 @@ skill a project delegate (`.agents/kit-boundary.md`). These rules are the kit's:
 6. **No adapter.** When the active runtime has no adapter for it, the
    orchestrator runs the skill inline and says so.
 
+## Project standards
+
+A `Standards` row of `.agents/project/index.md` says which repository paths a
+layer file or a project `Pattern` skill applies to:
+
+```markdown
+## Standards
+
+| Source | Applies to |
+| --- | --- |
+| backend | `<folder>/**/*.<ext>`, `<folder>/**` |
+| `<name>` | `<folder>/**` |
+```
+
+- `Source` is `backend`, `frontend`, or `stack` (that file of
+  `.agents/project/`), or the name of a valid `Pattern` row of `Skills`, never
+  a runbook. Its file exists, and each source has one row. A layer wins over a
+  skill of the same name.
+- `Applies to` has 1 to 20 globs separated by commas, each with or without
+  backticks and relative to the repository root: only letters, digits, `_`,
+  `-`, `.`, `/`, and `*`, no leading `/` or `./`, no `..` or empty segment.
+  `*` matches inside one segment, `**` is a whole segment and matches zero or
+  more, and letter case counts.
+- A `Pattern` skill whose row matches a touched file is a candidate for the
+  implementation matcher even when its `Trigger` does not match the request.
+- An invalid row is ignored and never blocks: the update plan and `doctor`
+  (`project/standard-invalid`) name it. `doctor` also names a glob that
+  matches no file (`project/standard-unmatched`).
+
 ## Trace
 
 Add `project: <skill or rule>` (for a runbook, `project: runbook <name>`; for
